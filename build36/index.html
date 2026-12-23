@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No Man's Land</title>
+<style>body{background:#14110b;color:#e8dfc8;font-family:Georgia,serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;box-sizing:border-box;text-align:center}</style>
+</head><body>
+<div id="boot">Loading No Man&rsquo;s Land&hellip;</div>
+<script>
+(async function(){
+  var N=7;
+  var chunks=[];
+  for(var i=1;i<=N;i++){
+    var name='parts/p'+('0'+i).slice(-2)+'.txt';
+    var r=await fetch(name);
+    if(!r.ok) throw new Error('load failed '+name);
+    chunks.push(await r.text());
+  }
+  var html=chunks.join('');
+  document.open(); document.write(html); document.close();
+})().catch(function(e){
+  var b=document.getElementById('boot');
+  if(b) b.textContent='Could not load the game. Check your connection and refresh.';
+});
+</script>
+</body></html>
