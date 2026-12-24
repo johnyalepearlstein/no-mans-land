@@ -1,0 +1,1584 @@
+ctx.fillRect(gx+5,gy+6,5,1.6); }
+      else if(h3>0.78){ ctx.fillStyle='rgba(190,215,225,.16)'; ctx.beginPath(); ctx.ellipse(gx+8,gy+9,8,3,0,0,6.29); ctx.fill(); ctx.fillStyle='rgba(255,255,255,.22)'; ctx.fillRect(gx+4,gy+8,7,1.4); }
+      else if(h3<0.07){ ctx.strokeStyle='rgba(28,42,16,.55)'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(gx+7,gy+13); ctx.lineTo(gx+5,gy+7); ctx.moveTo(gx+9,gy+13); ctx.lineTo(gx+10,gy+6); ctx.moveTo(gx+11,gy+13); ctx.lineTo(gx+13,gy+8); ctx.stroke(); }
+      else if(h3>0.44&&h3<0.48){ ctx.fillStyle='rgba(20,16,10,.35)'; ctx.fillRect(gx+6,gy+7,5,3); ctx.fillStyle='rgba(255,255,255,.18)'; ctx.fillRect(gx+6,gy+7,5,1); }
+    }
+  }
+  /* scattered battlefield debris on a coarser grid — planks, helmets, shell cases */
+  for(var dy=Math.floor(top/92)*92; dy<bot; dy+=92){
+    for(var dx=0;dx<VIEW_W;dx+=92){
+      if(inWaterBand(dx+46,dy+46)) continue;
+      var dh=hash(dx*2.3,dy*1.7);
+      var px=dx+14+dh*60, py=dy+16+hash(dy,dx)*58;
+      if(dh<0.30){ ctx.save(); ctx.translate(px,py); ctx.rotate(dh*4); ctx.fillStyle='rgba(70,52,26,.5)'; ctx.fillRect(-11,-2.5,22,5); ctx.fillStyle='rgba(255,235,180,.12)'; ctx.fillRect(-11,-2.5,22,1.4); ctx.restore(); }
+      else if(dh>0.82){ ctx.fillStyle='rgba(52,54,48,.55)'; ctx.beginPath(); ctx.arc(px,py,5,3.14,0); ctx.fill(); ctx.fillRect(px-5,py,10,1.8); }
+      else if(dh>0.55&&dh<0.62){ ctx.fillStyle='rgba(160,120,40,.5)'; ctx.fillRect(px,py,2.4,6); ctx.fillRect(px+5,py+2,2.4,6); }
+    }
+  }
+}
+/* ART BIBLE ground shading: broad soft tonal patches on a coarse grid — dark wet mud,
+   dry pale earth, occasional standing-water sheen — so the battlefield is shaded and
+   modelled like the figures and the title art, not a flat fill. Deterministic (hash-grid),
+   skipped inside the canal band. Draw-only. */
+function drawGroundShade(top,bot){
+  for(var gy=Math.floor(top/128)*128; gy<bot; gy+=128){
+    for(var gx=0;gx<VIEW_W;gx+=128){
+      if(inWaterBand(gx+64,gy+64)) continue;
+      var h=hash(gx*0.731,gy*1.117), h2=hash(gy*0.917,gx*1.313);
+      var cx=gx+24+h*80, cy=gy+24+h2*80, rx=52+h*46, ry=30+h2*24;
+      if(h<0.55){ /* dark wet mud patch, soft-edged: two nested ellipses */
+        ctx.fillStyle='rgba(26,19,9,.13)'; ctx.beginPath(); ctx.ellipse(cx,cy,rx,ry,0,0,6.29); ctx.fill();
+        ctx.fillStyle='rgba(26,19,9,.12)'; ctx.beginPath(); ctx.ellipse(cx,cy,rx*0.62,ry*0.62,0,0,6.29); ctx.fill();
+      } else { /* dry pale earth patch */
+        ctx.fillStyle='rgba(233,216,170,.07)'; ctx.beginPath(); ctx.ellipse(cx,cy,rx,ry,0,0,6.29); ctx.fill();
+        ctx.fillStyle='rgba(233,216,170,.06)'; ctx.beginPath(); ctx.ellipse(cx,cy,rx*0.6,ry*0.6,0,0,6.29); ctx.fill();
+      }
+      if(h2>0.82){ /* standing-water sheen with a hard sky glint, as in the title art's pools */
+        ctx.fillStyle='rgba(178,203,214,.13)'; ctx.beginPath(); ctx.ellipse(cx+10,cy+6,rx*0.42,ry*0.34,0,0,6.29); ctx.fill();
+        ctx.fillStyle='rgba(255,255,255,.16)'; ctx.fillRect(cx-rx*0.2,cy+4,rx*0.34,1.6);
+      }
+    }
+  }
+}
+function draw(){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle='#14120e'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  if(!G) return;
+  if(G.mode==='plane'){ drawPlane(); return; } /* VEHICLE MISSION 2 owns the frame while airborne */
+  var shx = G.shake? (Math.random()-0.5)*G.shake : 0;
+  var shy = G.shake? (Math.random()-0.5)*G.shake : 0;
+  /* tighter camera: the visible window is the logic view shrunk by ZOOM,
+     centred on the player and clamped to the world and the stage floor */
+  ZS = SCALE*ZOOM;
+  var visW = VIEW_W/ZOOM, visH = viewH/ZOOM;
+  RCX = clamp(G.px-visW/2, 0, Math.max(0, WORLD_W-visW));
+  RCY = clamp(G.py-visH*0.62, 0, Math.max(0, Math.min(WORLD_H-visH, (G.floorY||WORLD_H)-visH)));
+  ctx.setTransform(ZS,0,0,ZS,(shx-RCX)*ZS,(shy-RCY)*ZS);
+
+  var top = G.camY-40, bot = G.camY+viewH+40;
+
+  /* ground — ART BIBLE palette: every sector is the same churned-earth family as the title
+     art and the soldiers' kit — mud browns, khaki, olive, slate — with sector identity carried
+     by hue and dressing, never by a saturated flat fill. drawGroundShade (below) lays broad
+     tonal mottling over these bases so the ground shades at the figures' density. */
+  ctx.fillStyle='#74512a'; ctx.fillRect(0,14700,VIEW_W,1500); // S1 The Trenches — warm trench mud
+  ctx.fillStyle='#6f6a5c'; ctx.fillRect(0,13100,VIEW_W,1600); // S2 No Man's Land — grey-brown churned mud
+  ctx.fillStyle='#8a6f38'; ctx.fillRect(0,11600,VIEW_W,1500); // S3 The Enemy Trench — ochre mud
+  ctx.fillStyle='#77604f'; ctx.fillRect(0,10100,VIEW_W,1500); // S4 The Ruined Village — dusty rubble brown
+  ctx.fillStyle='#556030'; ctx.fillRect(0,8600,VIEW_W,1500);  // S5 The Wood — olive moss earth
+  ctx.fillStyle='#71634f'; ctx.fillRect(0,7100,VIEW_W,1500);  // S6 The Quarry — stone tan-brown
+  ctx.fillStyle='#5d7050'; ctx.fillRect(0,5600,VIEW_W,1500);  // S7 The Crossing — muted bank green; water drawn over
+  ctx.fillStyle='#76743c'; ctx.fillRect(0,4100,VIEW_W,1500);  // S8 The Gas Sector — sickly olive mud
+  ctx.fillStyle='#556030'; ctx.fillRect(0,2900,VIEW_W,1200);  // TANK SECTION — olive verges, road cut below
+  ctx.fillStyle='#77603c'; ctx.fillRect(150,2900,240,1200);   // TANK SECTION — the dirt road
+  ctx.fillStyle='#6e5a38'; ctx.fillRect(0,1400,VIEW_W,1500);  // S9 The Railway — dirt family; steel-grey track drawn over
+  ctx.fillStyle='#62655c'; ctx.fillRect(0,0,VIEW_W,1400);     // S10 The Strongpoint — concrete grey-olive
+  if(SPR.groundPat){ ctx.save(); ctx.globalAlpha=0.62; ctx.fillStyle=SPR.groundPat;
+    ctx.fillRect(0,Math.max(0,top),VIEW_W,Math.min(WORLD_H,bot)-Math.max(0,top)); ctx.restore();
+    /* sector mood washes over the shared painted earth — one ground, ten lights */
+    var washes=[[14700,1500,'rgba(122,84,40,.16)'],[13100,1600,'rgba(96,100,104,.20)'],[11600,1500,'rgba(150,108,44,.15)'],
+      [10100,1500,'rgba(128,104,86,.18)'],[8600,1500,'rgba(62,84,40,.24)'],[7100,1500,'rgba(140,124,96,.18)'],
+      [5600,1500,'rgba(70,102,74,.20)'],[4100,1500,'rgba(138,146,62,.22)'],[2900,1200,'rgba(80,96,52,.18)'],
+      [1400,1500,'rgba(112,88,52,.16)'],[0,1400,'rgba(88,94,96,.22)']];
+    for(var wi=0;wi<washes.length;wi++){ var wy=washes[wi][0], wh=washes[wi][1];
+      if(wy+wh>top && wy<bot){ ctx.fillStyle=washes[wi][2]; ctx.fillRect(0,wy,VIEW_W,wh); } }
+  }
+  drawGroundShade(top,bot);
+  /* S9 Railway track — twin steel-grey rails running north on timber sleepers */
+  if(bot>1400 && top<2900){
+    ctx.fillStyle='#54370f';
+    for(var sy9=Math.max(1408,Math.floor(top/44)*44+8); sy9<Math.min(bot,2900); sy9+=44) ctx.fillRect(224,sy9,92,9);
+    ctx.fillStyle='#6a7076'; ctx.fillRect(246,Math.max(top,1400),7,Math.min(bot,2900)-Math.max(top,1400)); ctx.fillRect(287,Math.max(top,1400),7,Math.min(bot,2900)-Math.max(top,1400));
+    ctx.fillStyle='#a8adb2'; ctx.fillRect(246,Math.max(top,1400),2,Math.min(bot,2900)-Math.max(top,1400)); ctx.fillRect(287,Math.max(top,1400),2,Math.min(bot,2900)-Math.max(top,1400));
+  }
+  /* S6 Quarry ridge track — the train's line across the pit head */
+  if(bot>7100 && top<7260){
+    ctx.fillStyle='#54370f'; for(var sx6=8;sx6<VIEW_W;sx6+=44) ctx.fillRect(sx6,7136,9,62);
+    ctx.fillStyle='#6a7076'; ctx.fillRect(0,7150,VIEW_W,6); ctx.fillRect(0,7178,VIEW_W,6);
+  }
+  // duckboards in the enemy trench sector (S3) — ART LIFT: planked, shaded, nailed.
+  // Sector 1's straight duckboard rows are GONE in Slice V2: its trench is the zigzag
+  // on TRENCH_PATH, painted below with the ground plate.
+  for(var y=11660;y<13100;y+=44){ if(y>top-50&&y<bot) drawDuck(y); }
+  function drawDuck(y){
+    /* ART REBUILD duckboards — individual planks over dark trench water: each board has
+       its own tone, grain, wet dark foot and nail heads; the gaps show the flooded trench
+       floor beneath, and an occasional board sits cracked or askew (deterministic). */
+    ctx.fillStyle='#241a0c'; ctx.fillRect(28,y+2,VIEW_W-56,17); /* flooded gap shadow */
+    ctx.fillStyle='rgba(150,175,185,.20)'; ctx.fillRect(30,y+13,VIEW_W-60,2.4); /* water glinting between boards */
+    for(var bx=32;bx<VIEW_W-64;bx+=42){
+      var bh=hash(bx,y), broken=bh>0.93, tilt=broken?0.06:(bh-0.5)*0.02;
+      ctx.save(); ctx.translate(bx+20,y+8); ctx.rotate(tilt);
+      ctx.fillStyle= bh>0.6?'#8a6832':(bh<0.3?'#77571f':'#7d5f28'); ctx.fillRect(-20,-8,40,16);
+      ctx.fillStyle='rgba(255,235,180,.16)'; ctx.fillRect(-20,-8,40,3.4);
+      ctx.fillStyle='rgba(20,12,4,.45)'; ctx.fillRect(-20,5,40,3); /* wet foot */
+      ctx.strokeStyle='rgba(52,36,12,.5)'; ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(-17,-2+bh*3); ctx.lineTo(16,-2+bh*3); ctx.moveTo(-15,2+bh*2); ctx.lineTo(17,2+bh*2); ctx.stroke(); /* grain */
+      if(broken){ ctx.strokeStyle='rgba(16,10,3,.8)'; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(-4,-8); ctx.lineTo(1,0); ctx.lineTo(-3,8); ctx.stroke(); }
+      ctx.fillStyle='#241a08'; ctx.fillRect(-17,-5.5,2.4,2.4); ctx.fillRect(14.6,-5.5,2.4,2.4); ctx.fillRect(-17,3.4,2.4,2.4); ctx.fillRect(14.6,3.4,2.4,2.4);
+      ctx.restore();
+    }
+    ctx.fillStyle='#4a3410'; ctx.fillRect(28,y-1,4,19); ctx.fillRect(VIEW_W-32,y-1,4,19); /* side runners */
+  }
+  /* V7 ground texture: dense two-tone speckle over all ground */
+  drawSpeckle(top,bot);
+  /* SLICE V2 painted ground — SECTOR 1 ONLY: the generated ground plate (open
+     churned earth, crater field, the water-filled shell hole, splintered trees)
+     laid over the whole sector, UNDER craters, wire, sandbags and every marker so
+     gameplay information still draws on top. Over it, the zigzag trench: a dark
+     dug ribbon along TRENCH_PATH with duckboard planks laid across it — the same
+     centreline the parapet collision follows in buildWorld. Other sectors keep
+     the existing ground until the full pass is approved. */
+  if(SPR.plate && bot>14660 && top<16240){
+    ctx.drawImage(SPR.plate,0,14700,VIEW_W,1500);
+    ctx.save();
+    ctx.strokeStyle='rgba(34,22,9,.62)'; ctx.lineWidth=58; ctx.lineJoin='round'; ctx.lineCap='round';
+    ctx.beginPath();
+    for(var tp=0;tp<TRENCH_PATH.length;tp++){ var tpx=TRENCH_PATH[tp][0], tpy=TRENCH_PATH[tp][1]; if(tp===0) ctx.moveTo(tpx,tpy); else ctx.lineTo(tpx,tpy); }
+    ctx.stroke();
+    ctx.strokeStyle='rgba(88,62,30,.5)'; ctx.lineWidth=44;
+    ctx.stroke();
+    /* duckboard planks across the trench floor, following its turns */
+    for(var ts=0;ts<TRENCH_PATH.length-1;ts++){
+      var ax2=TRENCH_PATH[ts][0], ay2=TRENCH_PATH[ts][1], bx3=TRENCH_PATH[ts+1][0], by3=TRENCH_PATH[ts+1][1];
+      var ddx=bx3-ax2, ddy=by3-ay2, llen=Math.hypot(ddx,ddy), ang=Math.atan2(ddy,ddx);
+      for(var dd=10;dd<llen;dd+=23){
+        var cx2=ax2+ddx*dd/llen, cy2=ay2+ddy*dd/llen;
+        if(cy2<top-40||cy2>bot+40) continue;
+        var bh2=hash(cx2*1.7,cy2*0.9);
+        ctx.save(); ctx.translate(cx2,cy2); ctx.rotate(ang+(bh2-0.5)*0.03);
+        ctx.fillStyle= bh2>0.6?'#8a6832':(bh2<0.3?'#77571f':'#7d5f28'); ctx.fillRect(-7,-26,14,52);
+        ctx.fillStyle='rgba(255,235,180,.15)'; ctx.fillRect(-7,-26,14,3.4);
+        ctx.fillStyle='rgba(20,12,4,.42)'; ctx.fillRect(4,-26,3,52); /* wet edge */
+        ctx.strokeStyle='rgba(52,36,12,.5)'; ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(-3,-22); ctx.lineTo(-3,21); ctx.moveTo(2,-20+bh2*4); ctx.lineTo(2,22); ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  /* parallax atmosphere — ART LIFT, three drifting layers: far smoke columns on the
+     horizon line of the view, mid haze banks, near dust veils (slowest = farthest). */
+  for(var sc=0;sc<4;sc++){
+    var scx=hash(sc*4.3,21)*560-10, scBase=top+((hash(21,sc*6.1)*(viewH+160)+G.time*3)%(viewH+160))-80;
+    var grd=ctx.createLinearGradient(0,scBase-120,0,scBase+30);
+    grd.addColorStop(0,'rgba(40,36,30,0)'); grd.addColorStop(1,'rgba(40,36,30,.20)');
+    ctx.fillStyle=grd; ctx.beginPath(); ctx.ellipse(scx,scBase-40,26+hash(sc,7)*16,74,0,0,6.29); ctx.fill();
+    ctx.fillStyle='rgba(52,46,38,.13)'; ctx.beginPath(); ctx.ellipse(scx+8,scBase-104,44,20,0,0,6.29); ctx.fill();
+  }
+  ctx.fillStyle='rgba(52,46,38,.16)';
+  for(var hz=0;hz<6;hz++){ var hx=hash(hz*3.7,11)*620-40, hy=top-60+((hash(11,hz*5.3)*(viewH+220)+G.time*7*(hz%2?1:-0.6))%(viewH+220)); ctx.beginPath(); ctx.ellipse(hx,hy,120+hash(hz,3)*90,26+hash(hz,8)*16,0,0,6.29); ctx.fill(); }
+  ctx.fillStyle='rgba(214,203,170,.05)';
+  for(var hz2=0;hz2<4;hz2++){ var hx2=hash(hz2*7.1,4)*620-40, hy2=top-40+((hash(4,hz2*9.7)*(viewH+180)-G.time*11)%(viewH+180)); ctx.beginPath(); ctx.ellipse(hx2,hy2,150,20,0,0,6.29); ctx.fill(); }
+  /* low sun shafts: two soft diagonal light bands breathing very slowly */
+  ctx.save(); ctx.globalAlpha=0.045+0.014*Math.sin(G.time*0.4); ctx.fillStyle='#ffe9a8';
+  ctx.beginPath(); ctx.moveTo(top*0+90,top); ctx.lineTo(250,top); ctx.lineTo(430,bot); ctx.lineTo(230,bot); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(360,top); ctx.lineTo(430,top); ctx.lineTo(560,bot); ctx.lineTo(480,bot); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  drawBackdropDepth(top,bot); /* painted silhouettes at both edges, two parallax layers */
+  // sector boundaries — a churned-earth band (dark cut + lit south lip, the crater-rim
+  // language) instead of a hard divider line, so sectors shade into one another
+  [14700,13100,11600,10100,8600,7100,5600,4100,2900,1400].forEach(function(by2){
+    ctx.fillStyle='rgba(18,12,5,.42)'; ctx.fillRect(0,by2-5,VIEW_W,8);
+    ctx.fillStyle='rgba(255,233,168,.16)'; ctx.fillRect(0,by2+3,VIEW_W,2);
+    ctx.fillStyle='rgba(20,14,6,.35)';
+    for(var bx=10+hash(by2,1)*20; bx<VIEW_W; bx+=46){ ctx.fillRect(bx+hash(bx,by2)*22,by2-8,7,4); } /* thrown clods along the line */
+  });
+  /* THE SEALED ENTRANCE of the stage being played: a sandbag-and-wire line across its
+     south edge — the same language as the friendly trench the run starts in. Behind it
+     there is nothing: the cleared stage is unloaded, and the camera never shows past
+     this line. (Sector 1's entrance is the world edge itself, so it needs no seal.) */
+  if(G.floorY < WORLD_H && G.floorY>top-40 && G.floorY<bot+40){
+    drawSandbags(0,G.floorY-4,VIEW_W,20);
+    drawWire(0,G.floorY-18,VIEW_W,13);
+  }
+
+  if(G.scorch) G.scorch.forEach(function(sc){
+    if(sc.y<top-60||sc.y>bot+60) return;
+    var sa2=Math.min(0.55,0.55*(1-sc.t/sc.life))*(sc.t<0.4?sc.t/0.4:1);
+    ctx.fillStyle='rgba(16,10,6,'+sa2+')'; ctx.beginPath(); ctx.ellipse(sc.x,sc.y,sc.r,sc.r*0.62,0,0,6.29); ctx.fill();
+    ctx.fillStyle='rgba(60,26,10,'+(sa2*0.6)+')'; ctx.beginPath(); ctx.ellipse(sc.x,sc.y,sc.r*0.55,sc.r*0.34,0,0,6.29); ctx.fill();
+  });
+  /* craters — ART LIFT: thrown-earth rim with lit lip, graded bowl, water pool, debris */
+  craters.forEach(function(c){
+    if(c.y<top-80||c.y>bot+80) return;
+    ctx.fillStyle='rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(c.x+3,c.y+4,c.r*1.12,c.r*0.72,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#5d4718'; ctx.beginPath(); ctx.ellipse(c.x,c.y,c.r*1.08,c.r*0.68,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#8a6d2e'; ctx.beginPath(); ctx.ellipse(c.x,c.y-3,c.r*1.08,c.r*0.30,0,3.14,6.29); ctx.fill(); /* lit north lip */
+    ctx.fillStyle='#3a2a0c'; ctx.beginPath(); ctx.ellipse(c.x,c.y,c.r,c.r*0.62,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#57431a'; ctx.beginPath(); ctx.ellipse(c.x,c.y+3,c.r*0.72,c.r*0.40,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#241a06'; ctx.beginPath(); ctx.ellipse(c.x,c.y+5,c.r*0.44,c.r*0.24,0,0,6.29); ctx.fill();
+    ctx.fillStyle='rgba(170,200,215,.20)'; ctx.beginPath(); ctx.ellipse(c.x-4,c.y+6,c.r*0.30,c.r*0.13,0,0,6.29); ctx.fill(); /* pooled water */
+    ctx.fillStyle='rgba(255,255,255,.20)'; ctx.fillRect(c.x-c.r*0.32,c.y+4,c.r*0.26,1.6);
+    ctx.fillStyle='#2c2008';
+    ctx.fillRect(c.x-c.r*0.7,c.y-4,7,5); ctx.fillRect(c.x+c.r*0.45,c.y+3,8,5); ctx.fillRect(c.x-4,c.y-c.r*0.45,6,5);
+    ctx.fillStyle='#7d6430'; ctx.fillRect(c.x+c.r*0.72,c.y-8,6,4); ctx.fillRect(c.x-c.r*0.95,c.y+6,7,4); ctx.fillRect(c.x+c.r*0.15,c.y-c.r*0.66,5,4); /* ejecta clods */
+    /* ART REBUILD crater dressing: rim stones, a snapped duckboard plank in the bowl,
+       and a sky reflection that shimmers in the pooled water */
+    ctx.fillStyle='#5c584e'; ctx.beginPath(); ctx.ellipse(c.x-c.r*0.55,c.y-c.r*0.32,4.5,3,0,0,6.29); ctx.ellipse(c.x+c.r*0.62,c.y+c.r*0.2,3.6,2.6,0,0,6.29); ctx.fill();
+    ctx.save(); ctx.translate(c.x-c.r*0.2,c.y+c.r*0.28); ctx.rotate(0.5); ctx.fillStyle='#6e5226'; ctx.fillRect(-11,-2.2,22,4.4); ctx.fillStyle='rgba(255,235,180,.18)'; ctx.fillRect(-11,-2.2,22,1.2); ctx.restore();
+    ctx.fillStyle='rgba(255,255,255,'+(0.10+0.06*Math.sin(G.time*1.7+c.x))+')'; ctx.fillRect(c.x-c.r*0.2,c.y+7,c.r*0.22,1.4);
+  });
+
+  /* the canal — Crossing water in muted slate-teal (art bible), lighter drift bands, white flecks */
+  waters.forEach(function(w){
+    if(w.y+w.h<top||w.y>bot) return;
+    ctx.fillStyle='#38635e'; ctx.fillRect(w.x,w.y,w.w,w.h);
+    ctx.fillStyle='#4a7a72'; for(var wst=w.y+26; wst<w.y+w.h-10; wst+=52){ ctx.fillRect(0,wst,w.w,5); }
+    ctx.fillStyle='rgba(255,255,255,.75)';
+    for(var wx2=Math.floor(top/60)*60; wx2<bot; wx2+=60){ for(var wx1=10; wx1<VIEW_W; wx1+=84){ var wh=hash(wx1,wx2); if(wx2>w.y&&wx2<w.y+w.h) ctx.fillRect(wx1+wh*40+Math.sin(G.time*2+wh*9)*4, wx2, 14, 3); } }
+    ctx.fillStyle='#46543a'; ctx.fillRect(w.x,w.y-3,w.w,5); ctx.fillRect(w.x,w.y+w.h-2,w.w,5); /* banks */
+    /* ART REBUILD banks: mud lip, stones, and reed tufts so the water's edge reads */
+    ctx.fillStyle='rgba(30,22,10,.4)'; ctx.fillRect(w.x,w.y+2,w.w,3); ctx.fillRect(w.x,w.y+w.h-5,w.w,3);
+    ctx.strokeStyle='rgba(52,74,34,.8)'; ctx.lineWidth=1.6; ctx.beginPath();
+    for(var rd=14;rd<VIEW_W;rd+=46){ if(rd>222&&rd<322) continue; var rh=hash(rd,w.y); ctx.moveTo(rd,w.y+3); ctx.lineTo(rd-2,w.y-5-rh*5); ctx.moveTo(rd+4,w.y+w.h-2); ctx.lineTo(rd+3,w.y+w.h+4+rh*4); }
+    ctx.stroke();
+    ctx.fillStyle='#5c584e'; for(var st=22;st<VIEW_W;st+=64){ if(st>222&&st<322) continue; ctx.beginPath(); ctx.ellipse(st+hash(st,3)*20,w.y+1,4,2.4,0,0,6.29); ctx.fill(); }
+    /* bridge: timber planks across the gap — individual boards, side rails, rope handline */
+    ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(231,w.y-4,78,w.h+14);
+    for(var bp2=w.y-6; bp2<w.y+w.h+8; bp2+=21){
+      var bt2=hash(bp2,7);
+      ctx.fillStyle= bt2>0.6?'#86652e':'#75571f'; ctx.fillRect(235,bp2,70,18);
+      ctx.fillStyle='rgba(255,235,180,.15)'; ctx.fillRect(235,bp2,70,3);
+      ctx.fillStyle='rgba(20,12,4,.4)'; ctx.fillRect(235,bp2+15,70,3);
+      ctx.fillStyle='#241a08'; ctx.fillRect(239,bp2+3,2.4,2.4); ctx.fillRect(298,bp2+3,2.4,2.4);
+    }
+    ctx.fillStyle='#4a3410'; ctx.fillRect(232,w.y-8,5,w.h+16); ctx.fillRect(303,w.y-8,5,w.h+16); /* rails */
+    ctx.strokeStyle='rgba(190,160,105,.75)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(234.5,w.y-2); ctx.lineTo(234.5,w.y+w.h+4); ctx.moveTo(305.5,w.y-2); ctx.lineTo(305.5,w.y+w.h+4); ctx.stroke(); /* rope handlines */
+    ctx.strokeStyle='#2c1e0e'; ctx.lineWidth=3; ctx.strokeRect(235,w.y-8,70,w.h+16);
+  });
+
+  /* gas clouds — soft translucent yellow-green puffs (v7); the pulsing outline is the telegraph */
+  gasClouds.forEach(function(g){
+    if(g.y<top-140||g.y>bot+140) return;
+    ctx.fillStyle='rgba(168,190,60,.38)';
+    ctx.beginPath(); ctx.arc(g.x,g.y,g.r*0.62,0,6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(g.x-g.r*0.42,g.y+10,g.r*0.44,0,6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(g.x+g.r*0.44,g.y-8,g.r*0.42,0,6.29); ctx.fill();
+    ctx.fillStyle='rgba(215,226,106,.35)';
+    ctx.beginPath(); ctx.arc(g.x-14,g.y-8,g.r*0.36,0,6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(g.x+g.r*0.3,g.y+12,g.r*0.30,0,6.29); ctx.fill();
+    ctx.strokeStyle = (Math.sin(G.time*5+g.ph)>0) ? 'rgba(122,148,38,.9)' : 'rgba(147,168,50,.9)';
+    ctx.lineWidth=4; ctx.beginPath(); ctx.arc(g.x,g.y,g.r*0.78,0,6.29); ctx.stroke();
+  });
+
+  /* decos */
+  decos.forEach(function(d){
+    if(d.y<top-60||d.y>bot+60) return;
+    if(d.t==='lantern'){ ctx.fillStyle='#2b2b2b'; ctx.fillRect(d.x-2,d.y-16,4,18); ctx.fillStyle='#ffb84d'; ctx.fillRect(d.x-5,d.y-25,10,10); ctx.fillStyle='#fff2c8'; ctx.fillRect(d.x-2,d.y-22,4,4); }
+    if(d.t==='crate'){ drawCrate(d.x-14,d.y-12,28,24); }
+    if(d.t==='tree'){ drawTree(d.x,d.y); }
+    else { drawProp(d); }
+  });
+
+  /* solids */
+  solids.forEach(function(s){
+    if(s.y+s.h<top||s.y>bot) return;
+    if(s.type==='sand') drawSandbags(s.x,s.y,s.w,s.h);
+    else if(s.type==='rock') drawRock(s.x,s.y,s.w,s.h);
+    else if(s.type==='crate'){ drawCrate(s.x,s.y,s.w,s.h); if(s.hp!==undefined && s.hp<s.max){ ctx.strokeStyle='rgba(10,8,4,'+(0.35+0.6*(1-s.hp/s.max))+')'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(s.x+4,s.y+3); ctx.lineTo(s.x+s.w*0.5,s.y+s.h*0.55); ctx.lineTo(s.x+s.w-5,s.y+s.h-4); if(s.hp<s.max*0.5){ ctx.moveTo(s.x+s.w-6,s.y+4); ctx.lineTo(s.x+s.w*0.4,s.y+s.h*0.7); } ctx.stroke(); } }
+    else if(s.type==='wire') drawWire(s.x,s.y,s.w,s.h);
+    else if(s.type==='stone') drawStone(s.x,s.y,s.w,s.h);
+    else if(s.type==='tree') drawTree(s.x+s.w/2,s.y+s.h/2);
+    else if(s.type==='tank') drawTank(s.x,s.y,s.w,s.h);
+  });
+
+  /* nests */
+  nests.forEach(function(n){
+    if(!n.alive || n.y<top-60||n.y>bot+60) return;
+    drawSandbags(n.x-46,n.y-14,92,20);
+    /* ART REBUILD nest: camouflage net draped over the position, a spent-brass scatter,
+       belt feed and two crewed helmets — an emplaced gun, not a grey box */
+    ctx.strokeStyle='rgba(52,58,32,.55)'; ctx.lineWidth=1; ctx.beginPath();
+    for(var nt=0;nt<5;nt++){ ctx.moveTo(n.x-44+nt*4,n.y-16); ctx.lineTo(n.x-30+nt*16,n.y-4); ctx.moveTo(n.x+40-nt*4,n.y-16); ctx.lineTo(n.x+26-nt*16,n.y-4); }
+    ctx.stroke();
+    ctx.fillStyle='rgba(160,120,40,.65)'; ctx.fillRect(n.x+16,n.y+8,2.2,4.4); ctx.fillRect(n.x+21,n.y+9,2.2,4.4); ctx.fillRect(n.x+13,n.y+10,2.2,4.4); /* brass */
+    ctx.fillStyle='#3d3d3d'; ctx.fillRect(n.x-4,n.y-2,34,7);
+    ctx.fillStyle='#222'; ctx.fillRect(n.x+28,n.y,8,5);
+    ctx.fillStyle='#c9a44e'; ctx.fillRect(n.x-2,n.y-3.4,10,1.6); /* ammo belt links */
+    ctx.fillStyle='#6b6f66'; ctx.fillRect(n.x-16,n.y-16,32,12);
+    ctx.fillStyle='#3f423c'; ctx.beginPath(); ctx.arc(n.x-6,n.y-12,6.4,3.14,0); ctx.fill(); ctx.fillRect(n.x-12.4,n.y-12,12.8,2.4); ctx.beginPath(); ctx.arc(n.x+8,n.y-12,6.4,3.14,0); ctx.fill(); ctx.fillRect(n.x+1.6,n.y-12,12.8,2.4); /* crew Stahlhelms */
+    ctx.fillStyle='#22251f'; ctx.beginPath(); ctx.arc(n.x-6,n.y-7,4.4,0,6.29); ctx.arc(n.x+8,n.y-7,4.4,0,6.29); ctx.fill();
+    // hp bar — every MG nest shows one, like the bunker
+    ctx.fillStyle='#000'; ctx.fillRect(n.x-30,n.y-30,60,6);
+    ctx.fillStyle='#c33a2e'; ctx.fillRect(n.x-29,n.y-29,58*Math.max(0,n.hp/n.max),4);
+    if(n.reloading){ ctx.fillStyle='#ffe9a8'; ctx.font='bold 12px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('RELOADING',n.x,n.y-36); }
+  });
+
+  /* pens */
+  pens.forEach(function(p){
+    if(p.y+p.h<top||p.y>bot) return;
+    ctx.fillStyle='rgba(0,0,0,.2)'; ctx.fillRect(p.x,p.y,p.w,p.h);
+    // prisoner inside — the SAME detailed sprite as every other man (art-consistency rule),
+    // in the pale POW shirt with the 'pow' raised-hands variant; straw and a water bucket
+    // dress the pen floor so the pen reads as a pen, not a box
+    ctx.fillStyle='rgba(190,160,90,.35)'; ctx.fillRect(p.x+8,p.y+p.h-14,20,3); ctx.fillRect(p.x+p.w-30,p.y+10,18,3);
+    ctx.fillStyle='#4a5560'; ctx.beginPath(); ctx.ellipse(p.x+p.w-14,p.y+p.h-12,6,4,0,0,6.29); ctx.fill(); ctx.fillStyle='rgba(170,200,215,.5)'; ctx.beginPath(); ctx.ellipse(p.x+p.w-14,p.y+p.h-13,4.4,2.4,0,0,6.29); ctx.fill();
+    if(!p.open){
+      drawSoldier(p.x+p.w/2,p.y+p.h/2+6,'#7d8aa0','#5a6a86',0,1,Math.sin(G.time*3+p.x)*0.4,false,'pow');
+      ctx.font='bold 15px "Courier New",monospace'; ctx.textAlign='center';
+      ctx.fillStyle='rgba(10,8,4,.72)'; var hw=ctx.measureText('HELP!').width+14; roundRect(p.x+p.w/2-hw/2,p.y-24,hw,17,4); ctx.fill();
+      ctx.fillStyle='#ffe9a8'; ctx.fillText('HELP!',p.x+p.w/2,p.y-11);
+    }
+    // wire fence — Option A fix: bullet damage SHOWS. As the wire's HP falls the mesh
+    // sags (diagonals droop), strands go missing (deterministic per pen, more as HP
+    // drops), a fresh hit flashes the fence white, and a gate HP bar appears once the
+    // wire is cut into — the player can SEE rifle fire working, slowly.
+    if(p.flashT>0) p.flashT-=0.016;
+    var wireFrac = p.open?0:Math.max(0,(p.hp||10)/(p.max||10));
+    ctx.strokeStyle= p.open? 'rgba(160,160,160,.35)' : (p.flashT>0 ? '#ffffff' : '#9aa0a4'); ctx.lineWidth=3;
+    ctx.strokeRect(p.x,p.y,p.w,p.h);
+    ctx.beginPath();
+    var sag = (1-wireFrac)*10, strand=0;
+    for(var wx=p.x;wx<p.x+p.w;wx+=14){ strand++;
+      if(!p.open && wireFrac<0.75 && hash(p.x*0.13+strand*3.7,p.y*0.07)<(0.75-wireFrac)) continue; /* a cut strand */
+      ctx.moveTo(wx,p.y); ctx.lineTo(wx+12,p.y+p.h-sag); ctx.moveTo(wx+12,p.y); ctx.lineTo(wx,p.y+p.h-sag); }
+    ctx.globalAlpha= p.open?0.3:0.8; ctx.stroke(); ctx.globalAlpha=1;
+    if(!p.open){ ctx.fillStyle='#c33a2e'; ctx.fillRect(p.x+p.w/2-16,p.y+p.h-8,32,8); ctx.fillStyle='#fff'; ctx.font='bold 9px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('GATE',p.x+p.w/2,p.y+p.h-1);
+      if(wireFrac<1){ /* gate HP bar — rifle progress on the wire, readable at a glance */
+        ctx.fillStyle='#000'; ctx.fillRect(p.x+p.w/2-26,p.y-34,52,6);
+        ctx.fillStyle='#e0a33a'; ctx.fillRect(p.x+p.w/2-25,p.y-33,50*wireFrac,4);
+        ctx.fillStyle='#ffe9a8'; ctx.font='bold 9px "Courier New",monospace'; ctx.fillText('WIRE '+Math.max(0,p.hp)+'/10',p.x+p.w/2,p.y-38);
+      } }
+  });
+
+  /* destroy-objectives — DETAIL PASS (fix build, John's addendum): at the ×1.6 camera
+     the old 52×34 glyphs read as scenery. Every type now gets a distinct, detailed
+     silhouette built at a larger visual footprint (the collision box is UNCHANGED —
+     drawing only): an AMMO DUMP is stacked shell crates with upright brass shells, a
+     RADIO POST is a field set with dials, mast, cross-arms and guy wires, an ARTILLERY
+     PIECE has a shield, spoked wheels, trail and muzzle brake, a FUEL DUMP is ribbed
+     drums with a hazard diamond, a GAS STORE is valved canisters chained together.
+     Shared target dressing on all of them: a pulsing red target ring on the ground,
+     corner brackets, a dark pill behind the name, a bigger star, and scorch that
+     grows as HP falls — unmistakably a thing-to-be-destroyed, in every sector. */
+  objectives.forEach(function(o){
+    if(o.y+o.h<top||o.y>bot) return;
+    var cxo=o.x+o.w/2, cyo=o.y+o.h/2;
+    if(!o.alive){ ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(o.x,o.y+10,o.w,16); ctx.fillStyle='#4c4232'; ctx.fillRect(o.x+6,o.y+14,16,7); ctx.fillRect(o.x+30,o.y+12,15,8); return; }
+    var dmgF = 1-Math.max(0,o.hp/o.max); /* 0 fresh → 1 wrecked-in-progress */
+    /* target ring on the ground + corner brackets: the universal "shoot this" frame */
+    var rpulse = 0.55+Math.sin(G.time*5+o.x)*0.25;
+    ctx.strokeStyle='rgba(255,70,45,'+rpulse+')'; ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.ellipse(cxo,cyo+10,40,17,0,0,6.29); ctx.stroke();
+    ctx.strokeStyle='rgba(255,120,60,'+(rpulse*0.8)+')'; ctx.lineWidth=3;
+    [[-44,-24,1,1],[44,-24,-1,1],[-44,26,1,-1],[44,26,-1,-1]].forEach(function(cn){
+      ctx.beginPath(); ctx.moveTo(cxo+cn[0],cyo+cn[1]-cn[3]*-8); ctx.lineTo(cxo+cn[0],cyo+cn[1]); ctx.lineTo(cxo+cn[0]-cn[2]*-8,cyo+cn[1]); ctx.stroke(); });
+    ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(cxo,cyo+14,o.w*0.62,7,0,0,6.29); ctx.fill();
+    drawSandbags(o.x-8,o.y+o.h-8,o.w+16,14);
+    if(o.type==='ammo'){ /* AMMO DUMP — two braced shell crates, a third across the top, upright shells with brass bodies and dark tips, red stencil band */
+      ctx.fillStyle='#4a3d24'; ctx.fillRect(o.x+2,o.y+10,22,15); ctx.fillRect(o.x+28,o.y+10,22,15);
+      ctx.strokeStyle='#2c2113'; ctx.lineWidth=1.6; ctx.strokeRect(o.x+2,o.y+10,22,15); ctx.strokeRect(o.x+28,o.y+10,22,15);
+      ctx.beginPath(); ctx.moveTo(o.x+2,o.y+10); ctx.lineTo(o.x+24,o.y+25); ctx.moveTo(o.x+24,o.y+10); ctx.lineTo(o.x+2,o.y+25); ctx.moveTo(o.x+28,o.y+10); ctx.lineTo(o.x+50,o.y+25); ctx.moveTo(o.x+50,o.y+10); ctx.lineTo(o.x+28,o.y+25); ctx.stroke(); /* crate bracing */
+      ctx.fillStyle='#5a4a2c'; ctx.fillRect(o.x+13,o.y-2,26,13); ctx.strokeStyle='#2c2113'; ctx.strokeRect(o.x+13,o.y-2,26,13);
+      ctx.fillStyle='#c33a2e'; ctx.fillRect(o.x+13,o.y+3,26,3); /* red stencil band */
+      for(var sh1=0;sh1<4;sh1++){ var sx1=o.x+7+sh1*11; ctx.fillStyle='#c9a44e'; ctx.fillRect(sx1,o.y-9,4.6,10); ctx.fillStyle='#3a3f45'; ctx.beginPath(); ctx.moveTo(sx1-0.4,o.y-9); ctx.lineTo(sx1+2.3,o.y-15); ctx.lineTo(sx1+5,o.y-9); ctx.closePath(); ctx.fill(); ctx.fillStyle='#8a6d1f'; ctx.fillRect(sx1,o.y-3,4.6,1.6); } /* upright shells on the top crate */
+      ctx.fillStyle='#ffe9a8'; ctx.font='bold 7px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('SHELLS',cxo,o.y+21);
+    }
+    else if(o.type==='radio'){ /* RADIO POST — guyed mast with cross-arms, field set with dials and grille, handset, generator box and cable */
+      ctx.strokeStyle='rgba(20,18,14,.7)'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(cxo,cyo-24); ctx.lineTo(cxo-24,cyo+14); ctx.moveTo(cxo,cyo-24); ctx.lineTo(cxo+24,cyo+14); ctx.stroke(); /* guy wires */
+      ctx.fillStyle='#14100a'; ctx.beginPath(); ctx.arc(cxo-24,cyo+14,2.2,0,6.29); ctx.arc(cxo+24,cyo+14,2.2,0,6.29); ctx.fill(); /* ground stakes */
+      ctx.strokeStyle='#2c2c28'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(cxo,cyo+12); ctx.lineTo(cxo,cyo-26); ctx.stroke();
+      ctx.strokeStyle='#7d838a'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(cxo-13,cyo-20); ctx.lineTo(cxo+13,cyo-20); ctx.moveTo(cxo-9,cyo-26); ctx.lineTo(cxo+9,cyo-26); ctx.stroke();
+      ctx.fillStyle='#2e2a22'; ctx.fillRect(cxo-14,cyo+1,28,14); ctx.strokeStyle='#14100a'; ctx.lineWidth=1.4; ctx.strokeRect(cxo-14,cyo+1,28,14);
+      ctx.fillStyle='#9fd8e8'; ctx.beginPath(); ctx.arc(cxo-7,cyo+6,2.6,0,6.29); ctx.fill(); ctx.fillStyle='#e0a33a'; ctx.beginPath(); ctx.arc(cxo,cyo+6,2.6,0,6.29); ctx.fill(); /* dials */
+      ctx.fillStyle='rgba(200,210,200,.5)'; for(var gd=0;gd<3;gd++) ctx.fillRect(cxo+5,cyo+3.4+gd*3.4,6,1.4); /* speaker grille */
+      ctx.strokeStyle='#14100a'; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(cxo+11,cyo+8); ctx.quadraticCurveTo(cxo+19,cyo+12,cxo+21,cyo+15); ctx.stroke(); /* cable */
+      ctx.fillStyle='#3a3527'; ctx.fillRect(cxo+17,cyo+9,10,8); ctx.fillStyle='#c9a44e'; ctx.fillRect(cxo+20,cyo+11.6,4,2.4); /* generator box */
+      ctx.fillStyle='#191922'; roundRect(cxo-20,cyo+4,5,9,2); ctx.fill(); /* handset on its hook */
+      if(Math.sin(G.time*6+o.x)>0){ ctx.fillStyle='#ff5a3c'; ctx.beginPath(); ctx.arc(cxo,cyo-28,3,0,6.29); ctx.fill(); }
+    }
+    else if(o.type==='gun'){ /* ARTILLERY PIECE — gun shield, barrel with muzzle brake, breech, spoked wheels, split trail, shells stacked at the side */
+      ctx.strokeStyle='#22252a'; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(cxo-4,cyo+8); ctx.lineTo(cxo-17,cyo+19); ctx.moveTo(cxo+4,cyo+8); ctx.lineTo(cxo+17,cyo+19); ctx.stroke(); /* split trail */
+      ctx.fillStyle='#0d0f11'; ctx.beginPath(); ctx.arc(cxo-17,cyo+12,7,0,6.29); ctx.arc(cxo+17,cyo+12,7,0,6.29); ctx.fill();
+      ctx.strokeStyle='#8a8f96'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.arc(cxo-17,cyo+12,7,0,6.29); ctx.stroke(); ctx.beginPath(); ctx.arc(cxo+17,cyo+12,7,0,6.29); ctx.stroke();
+      ctx.beginPath(); for(var sp1=0;sp1<3;sp1++){ var sa1=sp1*1.05+0.5; ctx.moveTo(cxo-17,cyo+12); ctx.lineTo(cxo-17+Math.cos(sa1)*6,cyo+12+Math.sin(sa1)*6); ctx.moveTo(cxo+17,cyo+12); ctx.lineTo(cxo+17+Math.cos(sa1)*6,cyo+12+Math.sin(sa1)*6); } ctx.stroke(); /* wheel spokes */
+      ctx.fillStyle='#3a3f45'; ctx.beginPath(); ctx.moveTo(cxo-15,cyo-6); ctx.lineTo(cxo+15,cyo-6); ctx.lineTo(cxo+11,cyo+10); ctx.lineTo(cxo-11,cyo+10); ctx.closePath(); ctx.fill(); /* shield plate */
+      ctx.strokeStyle='#14181c'; ctx.lineWidth=1.6; ctx.stroke(); ctx.fillStyle='rgba(255,240,200,.16)'; ctx.fillRect(cxo-13,cyo-6,26,3);
+      ctx.strokeStyle='#14181c'; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(cxo,cyo+2); ctx.lineTo(cxo,cyo-24); ctx.stroke();
+      ctx.lineWidth=9; ctx.beginPath(); ctx.moveTo(cxo,cyo-25); ctx.lineTo(cxo,cyo-19); ctx.stroke(); /* muzzle brake */
+      ctx.fillStyle='#22252a'; ctx.beginPath(); ctx.arc(cxo,cyo+4,5.4,0,6.29); ctx.fill(); /* breech */
+      for(var sh2=0;sh2<3;sh2++){ var sx2=cxo+22+sh2*1; ctx.fillStyle='#c9a44e'; ctx.fillRect(cxo+21,cyo+8-sh2*5,9,4); ctx.fillStyle='#3a3f45'; ctx.fillRect(cxo+29,cyo+8-sh2*5,3.4,4); } /* stacked shells at the side */
+    }
+    else if(o.type==='fuel'){ /* FUEL DUMP — three ribbed drums, caps, a red hazard diamond, hose coil and drip tray */
+      ctx.fillStyle='rgba(20,16,8,.55)'; ctx.fillRect(o.x+3,o.y+24,46,5); /* drip tray */
+      [[o.x+5],[o.x+20],[o.x+35]].forEach(function(dp,di){
+        ctx.fillStyle= di===1? '#8a421e':'#7a3a1a'; roundRect(dp[0],o.y+1,14,25,3); ctx.fill();
+        ctx.fillStyle='#a85a24'; ctx.fillRect(dp[0],o.y+7,14,2.6); ctx.fillRect(dp[0],o.y+16,14,2.6); /* drum ribs */
+        ctx.fillStyle='rgba(255,240,200,.18)'; ctx.fillRect(dp[0]+1.6,o.y+2,2.6,23);
+        ctx.fillStyle='#2c2113'; ctx.beginPath(); ctx.arc(dp[0]+7,o.y+2.4,2.4,0,6.29); ctx.fill(); /* cap */
+      });
+      ctx.save(); ctx.translate(cxo,cyo+2); ctx.rotate(0.785); ctx.fillStyle='#c33a2e'; ctx.fillRect(-5,-5,10,10); ctx.strokeStyle='#ffe9a8'; ctx.lineWidth=1.4; ctx.strokeRect(-5,-5,10,10); ctx.restore();
+      ctx.fillStyle='#ffd23c'; ctx.font='bold 8px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('!',cxo,cyo+5); /* hazard diamond */
+      ctx.strokeStyle='#1c1712'; ctx.lineWidth=2.2; ctx.beginPath(); ctx.arc(o.x+47,cyo+13,5,0,6.29); ctx.stroke(); ctx.beginPath(); ctx.arc(o.x+47,cyo+13,2.4,0,6.29); ctx.stroke(); /* hose coil */
+    }
+    else { /* GAS STORE — three valved canisters, chained, with handwheels and a hazard band */
+      [[o.x+5],[o.x+20],[o.x+35]].forEach(function(cp,ci){
+        ctx.fillStyle= ci===1? '#67702f':'#5c6631'; roundRect(cp[0],o.y+4,13,22,5); ctx.fill();
+        ctx.fillStyle='rgba(255,240,200,.15)'; ctx.fillRect(cp[0]+2,o.y+6,2.4,18);
+        ctx.fillStyle='#d7e26a'; ctx.fillRect(cp[0],o.y+10,13,4.6); /* hazard band */
+        ctx.fillStyle='#2c2c28'; ctx.fillRect(cp[0]+4.6,o.y+0.6,4,4); /* valve stem */
+        ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=1.6; ctx.beginPath(); ctx.arc(cp[0]+6.6,o.y-1.6,3.4,0,6.29); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cp[0]+3.2,o.y-1.6); ctx.lineTo(cp[0]+10,o.y-1.6); ctx.moveTo(cp[0]+6.6,o.y-5); ctx.lineTo(cp[0]+6.6,o.y+1.8); ctx.stroke(); /* handwheel */
+      });
+      ctx.strokeStyle='rgba(30,28,22,.8)'; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(o.x+9,o.y+20); ctx.quadraticCurveTo(cxo,o.y+25,o.x+43,o.y+20); ctx.stroke(); /* the chain */
+      ctx.fillStyle='#14100a'; ctx.font='bold 7px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('GAS',cxo,o.y+13.4);
+    }
+    if(dmgF>0.02){ /* battle damage shows: scorch and a lean as the structure gives */
+      ctx.fillStyle='rgba(12,9,5,'+(dmgF*0.45)+')'; ctx.beginPath(); ctx.ellipse(cxo,cyo+4,20,12,0,0,6.29); ctx.fill();
+      if(dmgF>0.5){ ctx.strokeStyle='rgba(15,12,8,.8)'; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(cxo-12,cyo-8); ctx.lineTo(cxo-3,cyo+2); ctx.lineTo(cxo-9,cyo+11); ctx.moveTo(cxo+8,cyo-10); ctx.lineTo(cxo+13,cyo+3); ctx.stroke(); } /* cracks past half */
+    }
+    /* the objective marker: pulsing star + name pill + HP bar — it must read as REQUIRED */
+    var pulse = 0.7+Math.sin(G.time*5+o.x)*0.3;
+    ctx.fillStyle='rgba(255,90,60,'+pulse+')'; ctx.font='bold 22px "Courier New",monospace'; ctx.textAlign='center';
+    ctx.fillText('★',cxo,o.y-24);
+    ctx.font='bold 11px "Courier New",monospace';
+    var lbl='OBJECTIVE — '+o.name, lw2=ctx.measureText(lbl).width+14;
+    ctx.fillStyle='rgba(12,9,5,.82)'; roundRect(cxo-lw2/2,o.y-54,lw2,15,4); ctx.fill();
+    ctx.strokeStyle='rgba(255,160,60,.65)'; ctx.lineWidth=1.2; roundRect(cxo-lw2/2,o.y-54,lw2,15,4); ctx.stroke();
+    ctx.fillStyle='#ffe9a8'; ctx.fillText(lbl,cxo,o.y-42.5);
+    ctx.fillStyle='#000'; ctx.fillRect(cxo-26,o.y-21,52,6);
+    ctx.fillStyle='#e0a33a'; ctx.fillRect(cxo-25,o.y-20,50*Math.max(0,o.hp/o.max),4);
+  });
+
+  /* tank-mission GUN PITS — cannon-only targets: sandbagged emplacement, gun, star marker */
+  tankTargets.forEach(function(t){
+    if(t.y+t.h<top||t.y>bot) return;
+    var cxt=t.x+t.w/2, cyt=t.y+t.h/2;
+    if(!t.alive){ ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(t.x,t.y+10,t.w,16); ctx.fillStyle='#4c4232'; ctx.fillRect(t.x+6,t.y+14,16,7); ctx.fillRect(t.x+30,t.y+12,15,8); return; }
+    ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(cxt,cyt+14,t.w*0.62,7,0,0,6.29); ctx.fill();
+    drawSandbags(t.x-8,t.y+t.h-8,t.w+16,14);
+    ctx.fillStyle='#3a3f45'; ctx.beginPath(); ctx.arc(cxt,cyt+6,13,0,6.29); ctx.fill();
+    ctx.strokeStyle='#14181c'; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(cxt,cyt+2); ctx.lineTo(cxt,cyt-24); ctx.stroke();
+    ctx.fillStyle='#0d0f11'; ctx.beginPath(); ctx.arc(cxt-16,cyt+12,6,0,6.29); ctx.arc(cxt+16,cyt+12,6,0,6.29); ctx.fill();
+    var pulse2 = 0.7+Math.sin(G.time*5+t.x)*0.3;
+    ctx.fillStyle='rgba(255,90,60,'+pulse2+')'; ctx.font='bold 19px "Courier New",monospace'; ctx.textAlign='center';
+    ctx.fillText('★',cxt,t.y-24);
+    ctx.fillStyle='#ffe9a8'; ctx.font='bold 11px "Courier New",monospace';
+    ctx.fillText('GUN PIT — CANNON ONLY',cxt,t.y-34);
+    ctx.fillStyle='#000'; ctx.fillRect(cxt-26,t.y-20,52,6);
+    ctx.fillStyle='#e0a33a'; ctx.fillRect(cxt-25,t.y-19,50*Math.max(0,t.hp/t.max),4);
+  });
+
+  /* barricades — sector gates */
+  barricades.forEach(function(bc){
+    if(bc.y+bc.h<top||bc.y>bot) return;
+    if(bc.alive){
+      drawSandbags(bc.x,bc.y,bc.w,bc.h);
+      ctx.fillStyle='#5a4632'; for(var tx2=12;tx2<bc.w;tx2+=46){ ctx.fillRect(tx2,bc.y-8+(tx2*7)%5,8,bc.h+16-(tx2*3)%7); } /* uneven worn posts */
+      ctx.fillStyle='#000'; ctx.fillRect(bc.x+bc.w/2-42,bc.y-32,84,8);
+      ctx.fillStyle='#e0a33a'; ctx.fillRect(bc.x+bc.w/2-41,bc.y-31,82*Math.max(0,bc.hp/bc.max),6);
+      ctx.fillStyle='#ffe9a8'; ctx.font='bold 13px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('BARRICADE \u2014 GRENADE IT',bc.x+bc.w/2,bc.y-38);
+      if(bc.num){ ctx.fillStyle='#ffffff'; ctx.font='bold 30px Impact, Arial'; ctx.strokeStyle='#000'; ctx.lineWidth=4; ctx.strokeText(bc.num,bc.x+bc.w/2,bc.y+27); ctx.fillText(bc.num,bc.x+bc.w/2,bc.y+27); }
+    } else {
+      ctx.fillStyle='rgba(0,0,0,.3)'; ctx.fillRect(bc.x,bc.y+8,bc.w,14);
+      ctx.fillStyle='#4c4232'; for(var rx=6;rx<bc.w;rx+=30){ ctx.fillRect(rx,bc.y+10+(rx%3)*3,18,7); }
+    }
+  });
+
+  /* the armoured train — Encounter 1 on the Quarry ridge (drawn across the pit head) */
+  if(train1 && !train1.gone && train1.y>top-80 && train1.y<bot+80){
+    var t1y=train1.y;
+    ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(102,t1y-26,336,64);
+    ctx.fillStyle='#2c3136'; ctx.fillRect(110,t1y-34,320,68); /* dark steel hull — v7 train colouring */
+    ctx.fillStyle='#14181c'; ctx.fillRect(110,t1y+22,320,12);
+    ctx.fillStyle='#8a6d1f'; ctx.fillRect(110,t1y-34,320,12); /* khaki/ochre roof band */
+    ctx.fillStyle='#3a3f45'; ctx.fillRect(126,t1y-16,52,30); ctx.fillRect(362,t1y-16,52,30); /* loco cab + rear car */
+    ctx.fillStyle='#0d0f11'; ctx.fillRect(150,t1y-52,16,20); /* chimney */
+    /* the exposed gun car amidships: turret + barrel trained on the player */
+    ctx.fillStyle='#3a4147'; ctx.fillRect(228,t1y-24,84,48);
+    ctx.strokeStyle='#0a0a0a'; ctx.lineWidth=3; ctx.strokeRect(228,t1y-24,84,48);
+    var ga1=Math.atan2(G.py-t1y,G.px-270);
+    ctx.strokeStyle='#14181c'; ctx.lineWidth=9; ctx.beginPath(); ctx.moveTo(270,t1y); ctx.lineTo(270+Math.cos(ga1)*52,t1y+Math.sin(ga1)*52); ctx.stroke();
+    ctx.fillStyle='#596068'; ctx.beginPath(); ctx.arc(270,t1y,17,0,6.29); ctx.fill();
+    ctx.fillStyle='#0d0f11'; for(var tw1=126;tw1<420;tw1+=34){ ctx.beginPath(); ctx.arc(tw1,t1y+36,10,0,6.29); ctx.fill(); }
+    ctx.fillStyle='#e3e4df'; ctx.font='bold 15px "Courier New",monospace'; ctx.textAlign='center';
+    ctx.fillText('ARMOURED TRAIN',270,t1y-44);
+    if(train1.awake && !train1.withdrawing){ /* gun-car armour bar, nest-style */
+      ctx.fillStyle='#000'; ctx.fillRect(270-42,t1y+52,84,8);
+      ctx.fillStyle='#c33a2e'; ctx.fillRect(270-41,t1y+53,82*Math.max(0,train1.gunHp/train1.gunMax),6);
+    }
+    if(train1.flashT>0){ ctx.fillStyle='rgba(255,255,255,.5)'; ctx.fillRect(228,t1y-24,84,48); }
+    if(train1.withdrawing){ ctx.fillStyle='rgba(40,40,40,.5)'; ctx.fillRect(150,t1y-84,22,30); ctx.fillRect(168,t1y-104,16,22); } /* smoke plume */
+  }
+
+  /* the armoured train — Encounter 2 in The Railway: loco + two gun cars on the track */
+  if(train2 && train2.y+430>top && train2.y-120<bot){
+    train2.parts.forEach(function(p){
+      var py=train2.y+p.dy, ph=p.h;
+      if(py+ph<top||py-ph>bot) return;
+      if(!p.alive){ /* wreck: dark hulk, still on the rails but no longer a wall */
+        ctx.fillStyle='#1c1e20'; ctx.fillRect(222,py-ph/2,96,ph);
+        ctx.fillStyle='#101214'; ctx.fillRect(222,py-ph/2,96,12);
+        ctx.fillStyle='#33302a'; ctx.fillRect(238,py-14,40,10); ctx.fillRect(286,py+16,26,9);
+        return;
+      }
+      ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(216,py-ph/2+6,108,ph);
+      ctx.fillStyle='#2c3136'; ctx.fillRect(222,py-ph/2,96,ph);
+      ctx.strokeStyle='#0a0a0a'; ctx.lineWidth=3; ctx.strokeRect(222,py-ph/2,96,ph);
+      ctx.fillStyle='#8a6d1f'; ctx.fillRect(222,py-ph/2,96,11); /* khaki/ochre band */
+      ctx.fillStyle='#0d0f11'; ctx.fillRect(232,py-ph/2+16,12,ph-32); ctx.fillRect(296,py-ph/2+16,12,ph-32); /* wheel trucks */
+      if(p.kind==='loco'){
+        ctx.fillStyle='#3a3f45'; ctx.fillRect(238,py-58,64,34); /* cab */
+        ctx.fillStyle='#ffe9a8'; ctx.fillRect(258,py-52,24,14); /* cab window */
+        ctx.fillStyle='#0d0f11'; ctx.fillRect(258,py-ph/2-16,24,18); /* chimney */
+        ctx.fillStyle='#596068'; ctx.beginPath(); ctx.arc(270,py+18,20,0,6.29); ctx.fill(); /* boiler dome */
+      } else {
+        var ga2=Math.atan2(G.py-py,G.px-270);
+        ctx.strokeStyle='#14181c'; ctx.lineWidth=9; ctx.beginPath(); ctx.moveTo(270,py); ctx.lineTo(270+Math.cos(ga2)*54,py+Math.sin(ga2)*54); ctx.stroke();
+        ctx.fillStyle='#3a4147'; ctx.beginPath(); ctx.arc(270,py,24,0,6.29); ctx.fill();
+        ctx.strokeStyle='#0a0a0a'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(270,py,24,0,6.29); ctx.stroke();
+        ctx.fillStyle='#596068'; ctx.beginPath(); ctx.arc(270,py,10,0,6.29); ctx.fill();
+      }
+      if(p.flashT>0){ ctx.fillStyle='rgba(255,255,255,.5)'; ctx.fillRect(222,py-ph/2,96,ph); }
+      /* per-part armour bar, nest-style */
+      ctx.fillStyle='#000'; ctx.fillRect(270-42,py-ph/2-16,84,8);
+      ctx.fillStyle='#c33a2e'; ctx.fillRect(270-41,py-ph/2-15,82*Math.max(0,p.hp/p.max),6);
+    });
+    if(train2.awake && train2Alive()){
+      ctx.fillStyle='#e3e4df'; ctx.font='bold 15px "Courier New",monospace'; ctx.textAlign='center';
+      ctx.fillText('ARMOURED TRAIN',270,train2.y-84);
+    }
+  }
+
+  /* bunker */
+  if(bunker && bunker.y+bunker.h>top){
+    var bx=bunker.x-bunker.w/2, by=bunker.y-bunker.h/2;
+    if(bunker.alive){
+      /* v7 bunker: plain grey concrete block on the flat slate floor, black gun slits */
+      ctx.fillStyle='#6a6f66'; ctx.fillRect(bx,by,bunker.w,bunker.h);
+      ctx.fillStyle='#4c5049'; ctx.fillRect(bx,by,bunker.w,16);
+      ctx.fillStyle='#7d8278'; ctx.fillRect(bx+8,by+18,bunker.w-16,bunker.h-26);
+      /* ART REBUILD bunker weathering: formwork seams, streak stains, camo net on the roof */
+      ctx.strokeStyle='rgba(30,32,28,.5)'; ctx.lineWidth=1.4; ctx.beginPath(); for(var fs=bx+50;fs<bx+bunker.w-10;fs+=50){ ctx.moveTo(fs,by+2); ctx.lineTo(fs,by+14); } ctx.stroke();
+      ctx.fillStyle='rgba(40,38,30,.28)'; ctx.fillRect(bx+30,by+16,7,26); ctx.fillRect(bx+bunker.w-70,by+16,9,20); ctx.fillRect(bx+150,by+16,6,30); /* rain streaks */
+      ctx.strokeStyle='rgba(52,58,32,.6)'; ctx.lineWidth=1; ctx.beginPath(); for(var cn=0;cn<6;cn++){ ctx.moveTo(bx+8+cn*8,by+1); ctx.lineTo(bx+30+cn*44,by+13); ctx.moveTo(bx+bunker.w-8-cn*8,by+1); ctx.lineTo(bx+bunker.w-30-cn*44,by+13); } ctx.stroke();
+      ctx.strokeStyle='#2c2e2a'; ctx.lineWidth=3; ctx.strokeRect(bx,by,bunker.w,bunker.h);
+      ctx.fillStyle='#0a0f14';
+      ctx.fillRect(bunker.x-120,by+44,54,13); ctx.fillRect(bunker.x+66,by+44,54,13);
+      ctx.fillStyle='#3a3a36'; ctx.fillRect(bx+22,by+64,14,9); ctx.fillRect(bx+bunker.w-52,by+26,18,10); ctx.fillRect(bx+120,by+70,10,8); /* scuffs */
+      ctx.fillStyle='#e3e4df'; ctx.font='bold 17px "Courier New",monospace'; ctx.textAlign='center';
+      ctx.fillText('✦ BUNKER ✦', bunker.x, by+30);
+      ctx.fillStyle='#ffffff'; ctx.font='bold 34px Impact, Arial'; ctx.strokeStyle='#000'; ctx.lineWidth=5; ctx.strokeText('10', bunker.x, by+72); ctx.fillText('10', bunker.x, by+72);
+      drawSandbags(bx-6,by+bunker.h-8,bunker.w+12,16);
+    } else {
+      ctx.fillStyle='#33302a'; ctx.fillRect(bx,by+20,bunker.w,bunker.h-20);
+      ctx.fillStyle='#211f1b'; ctx.beginPath(); ctx.ellipse(bunker.x,by+60,90,26,0,0,6.29); ctx.fill();
+    }
+  }
+
+  /* Part D — FIELD DRESSING stations: white case, red cross, labelled; spent stations go grey */
+  dressings.forEach(function(ds){
+    if(ds.y<top-60||ds.y>bot+60) return;
+    ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(ds.x,ds.y+14,20,6,0,0,6.29); ctx.fill();
+    ctx.fillStyle= ds.used? '#8a8578' : '#e8e2d2'; roundRect(ds.x-19,ds.y-14,38,28,5); ctx.fill();
+    ctx.strokeStyle='#14100a'; ctx.lineWidth=2; roundRect(ds.x-19,ds.y-14,38,28,5); ctx.stroke();
+    ctx.fillStyle= ds.used? '#6e6a5e' : '#c33a2e';
+    ctx.fillRect(ds.x-3,ds.y-9,6,18); ctx.fillRect(ds.x-9,ds.y-3,18,6);
+    ctx.fillStyle= ds.used? '#5c584e' : '#ffe9a8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center';
+    ctx.fillText(ds.used?'DRESSING — SPENT':'FIELD DRESSING',ds.x,ds.y-20);
+  });
+
+  /* Part F — THE STORM CAPTAIN: drawn ~2× soldier height, dark greatcoat, red trim, spiked helm */
+  if(captain && captain.active && !captain.dead && captain.y>top-90 && captain.y<bot+90){
+    if(captain.chargeTele>0){ ctx.strokeStyle='rgba(255,60,40,'+(0.55+Math.sin(G.time*22)*0.35)+')'; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(captain.x,captain.y,52+Math.sin(G.time*22)*5,0,6.29); ctx.stroke(); }
+    ctx.save(); ctx.translate(captain.x,captain.y); ctx.scale(2.35,2.35);
+    ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0,14,14,5,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#23202a'; ctx.fillRect(-8,6,6,10); ctx.fillRect(2,6,6,10);
+    ctx.fillStyle='#0c0a08'; ctx.fillRect(-8,13,6,3); ctx.fillRect(2,13,6,3);
+    ctx.fillStyle='#2c2836'; roundRect(-11,-7,22,18,4); ctx.fill();
+    ctx.strokeStyle='#000'; ctx.lineWidth=1.2; roundRect(-11,-7,22,18,4); ctx.stroke();
+    ctx.fillStyle='#c33a2e'; ctx.fillRect(-11,1,22,4); /* red sash band */
+    ctx.fillStyle='#c9a44e'; ctx.fillRect(-2,-7,4,18); /* gold braid */
+    /* ART REBUILD Captain detail: medal row, epaulettes, greatcoat folds — the final
+       boss visibly outranks every other figure on the field */
+    ctx.fillStyle='#c9a44e'; ctx.fillRect(-11,-7,5,2.6); ctx.fillRect(6,-7,5,2.6); /* epaulettes */
+    ctx.fillStyle='#e8e4da'; ctx.fillRect(-6,-3.4,1.8,1.8); ctx.fillStyle='#c33a2e'; ctx.fillRect(-3.4,-3.4,1.8,1.8); ctx.fillStyle='#3a5a8a'; ctx.fillRect(-0.8,-3.4,1.8,1.8); /* medals */
+    ctx.strokeStyle='rgba(0,0,0,.35)'; ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(-7,8); ctx.lineTo(-6,11); ctx.moveTo(7,8); ctx.lineTo(6,11); ctx.stroke(); /* coat folds */
+    ctx.fillStyle='#e8c39a'; ctx.beginPath(); ctx.arc(0,-12,7,0,6.29); ctx.fill();
+    ctx.strokeStyle='#0a0a0a'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(0,-12,7,0,6.29); ctx.stroke();
+    ctx.fillStyle='#1c1a20'; ctx.beginPath(); ctx.arc(0,-13,8.5,3.14,0); ctx.fill(); ctx.fillRect(-8.5,-13,17,3);
+    ctx.fillStyle='#c9a44e'; ctx.fillRect(-1,-24,2,9); /* helmet spike */
+    ctx.strokeStyle='#14100a'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(6,0); ctx.lineTo(6+Math.cos(captain.faceA)*15,Math.sin(captain.faceA)*15); ctx.stroke(); /* his rifle */
+    if(captain.charging){ ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(6+Math.cos(captain.faceA)*15,Math.sin(captain.faceA)*15); ctx.lineTo(6+Math.cos(captain.faceA)*26,Math.sin(captain.faceA)*26); ctx.stroke(); } /* fixed bayonet */
+    ctx.restore();
+    if(captain.flashT>0){ ctx.globalAlpha=Math.min(1,captain.flashT/0.08)*0.8; ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(captain.x,captain.y-4,26,0,6.29); ctx.fill(); ctx.globalAlpha=1; }
+    ctx.fillStyle='#ffe9a8'; ctx.font='bold 14px "Courier New",monospace'; ctx.textAlign='center';
+    ctx.fillText('☠ THE STORM CAPTAIN ☠',captain.x,captain.y-56);
+    ctx.fillStyle='#000'; ctx.fillRect(captain.x-42,captain.y-50,84,8);
+    ctx.fillStyle='#c33a2e'; ctx.fillRect(captain.x-41,captain.y-49,82*Math.max(0,captain.hp/captain.max),6);
+  }
+
+  /* SECTOR BOSS — drawn in the same kit/palette language as every other figure and vehicle */
+  if(boss && !boss.dead && boss.y>top-160 && boss.y<bot+160) drawBoss();
+  /* the sealed exit, drawn while its boss lives */
+  if(boss && !boss.dead){
+    if(boss.kind==='gunboat'){
+      if(6380>top-60 && 6380<bot+60){
+        ctx.fillStyle='#2c2113'; ctx.fillRect(228,6368,84,10);
+        ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(232,6373); ctx.lineTo(308,6373); ctx.stroke();
+        ctx.fillStyle='#ff5a3c'; ctx.font='bold 13px "Courier New",monospace'; ctx.textAlign='center';
+        ctx.fillText('BRIDGE SEALED — SINK THE GUNBOAT!',270,6358);
+      }
+    } else if(boss.seal>top-60 && boss.seal<bot+60){
+      drawSandbags(0,boss.seal-24,VIEW_W,22);
+      ctx.fillStyle='#ff5a3c'; ctx.font='bold 13px "Courier New",monospace'; ctx.textAlign='center';
+      ctx.fillText('EXIT SEALED — BOSS!',270,boss.seal-32);
+    }
+  }
+
+  /* pickups */
+  G.pickups.forEach(function(p){
+    var bobY=Math.sin(G.time*5+p.x)*3;
+    ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(p.x,p.y+12,13,5,0,0,6.29); ctx.fill();
+    if(p.type==='cache'||p.type==='cache4'){ ctx.fillStyle='#3f5230'; roundRect(p.x-17,p.y-15+bobY,34,30,5); ctx.fill(); ctx.strokeStyle='#ffe9a8'; ctx.lineWidth=2; roundRect(p.x-17,p.y-15+bobY,34,30,5); ctx.stroke(); ctx.fillStyle='#ffe9a8'; ctx.font='bold 13px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('💣×'+(p.type==='cache'?4:2),p.x,p.y+5+bobY); }
+    else if(p.type==='pistol'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-19,p.y-11+bobY,38,22,5); ctx.fill(); ctx.strokeStyle='#9fd8e8'; ctx.lineWidth=2; roundRect(p.x-19,p.y-11+bobY,38,22,5); ctx.stroke(); ctx.fillStyle='#c8ccd0'; ctx.fillRect(p.x-11,p.y-2+bobY,20,5); ctx.fillRect(p.x+4,p.y+2+bobY,5,8); ctx.fillStyle='#9fd8e8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('PISTOL',p.x,p.y-17+bobY); }
+    else if(p.type==='bazooka'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.fill(); ctx.strokeStyle='#ff8c2e'; ctx.lineWidth=2; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.stroke(); ctx.strokeStyle='#8a9a5b'; ctx.lineWidth=8; ctx.beginPath(); ctx.moveTo(p.x-15,p.y+3+bobY); ctx.lineTo(p.x+15,p.y-3+bobY); ctx.stroke(); ctx.fillStyle='#ff8c2e'; ctx.beginPath(); ctx.arc(p.x+15,p.y-3+bobY,5,0,6.29); ctx.fill(); ctx.fillStyle='#ffe9a8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('BAZOOKA',p.x,p.y-18+bobY); }
+    else if(p.type==='bombs'){ ctx.fillStyle='#3f5230'; roundRect(p.x-11,p.y-11+bobY,22,22,5); ctx.fill(); ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(p.x,p.y-13+bobY,4,0,6.29); ctx.fill(); ctx.fillStyle='#ffe9a8'; ctx.font='bold 11px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('×'+(p.amt||2),p.x,p.y+4+bobY); }
+    else if(p.type==='rum'){ ctx.fillStyle='#7a4a21'; roundRect(p.x-7,p.y-13+bobY,14,24,4); ctx.fill(); ctx.fillStyle='#c9a44e'; ctx.fillRect(p.x-4,p.y-17+bobY,8,5); ctx.fillStyle='#fff'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('+',p.x,p.y+4+bobY); }
+    else if(p.type==='scattergun'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-21,p.y-12+bobY,42,24,5); ctx.fill(); ctx.strokeStyle='#e0a33a'; ctx.lineWidth=2; roundRect(p.x-21,p.y-12+bobY,42,24,5); ctx.stroke(); ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(p.x-13,p.y+2+bobY); ctx.lineTo(p.x+13,p.y+2+bobY); ctx.stroke(); ctx.fillStyle='#e0a33a'; ctx.fillRect(p.x-13,p.y-4+bobY,10,5); ctx.fillStyle='#ffe9a8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('SCATTERGUN',p.x,p.y-18+bobY); }
+    else if(p.type==='shells'){ ctx.fillStyle='#4a3a22'; roundRect(p.x-16,p.y-12+bobY,32,24,5); ctx.fill(); ctx.strokeStyle='#ff8c2e'; ctx.lineWidth=2; roundRect(p.x-16,p.y-12+bobY,32,24,5); ctx.stroke(); ctx.fillStyle='#ffd9a8'; ctx.beginPath(); ctx.arc(p.x,p.y+bobY,6,0,6.29); ctx.fill(); ctx.fillStyle='#ffe9a8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('SHELLS +6',p.x,p.y-18+bobY); }
+    else if(p.type==='lewis'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.fill(); ctx.strokeStyle='#b7c95e'; ctx.lineWidth=2; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.stroke(); ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(p.x-14,p.y+3+bobY); ctx.lineTo(p.x+10,p.y+3+bobY); ctx.stroke(); ctx.fillStyle='#8a8f96'; ctx.beginPath(); ctx.arc(p.x+2,p.y-4+bobY,7,0,6.29); ctx.fill(); ctx.strokeStyle='#2e2a22'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(p.x+2,p.y-4+bobY,7,0,6.29); ctx.stroke(); ctx.fillStyle='#b7c95e'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('LEWIS GUN',p.x,p.y-18+bobY); }
+    else if(p.type==='marksman'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.fill(); ctx.strokeStyle='#e8e4da'; ctx.lineWidth=2; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.stroke(); ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(p.x-15,p.y+3+bobY); ctx.lineTo(p.x+15,p.y+3+bobY); ctx.stroke(); ctx.strokeStyle='#9fd8e8'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(p.x+3,p.y-3+bobY,4.5,0,6.29); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p.x+3,p.y-8+bobY); ctx.lineTo(p.x+3,p.y+2+bobY); ctx.moveTo(p.x-2,p.y-3+bobY); ctx.lineTo(p.x+8,p.y-3+bobY); ctx.stroke(); ctx.fillStyle='#e8e4da'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('MARKSMAN',p.x,p.y-18+bobY); }
+    else if(p.type==='mortar'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.fill(); ctx.strokeStyle='#ffb3a8'; ctx.lineWidth=2; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.stroke(); ctx.strokeStyle='#6d7a52'; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(p.x-8,p.y+7+bobY); ctx.lineTo(p.x+7,p.y-8+bobY); ctx.stroke(); ctx.strokeStyle='#3a3a32'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(p.x-13,p.y+8+bobY); ctx.lineTo(p.x-2,p.y+2+bobY); ctx.moveTo(p.x+3,p.y+8+bobY); ctx.lineTo(p.x-2,p.y+2+bobY); ctx.stroke(); ctx.fillStyle='#ffb3a8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('MORTAR',p.x,p.y-18+bobY); }
+    else if(p.type==='flarepistol'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.fill(); ctx.strokeStyle='#ffd66e'; ctx.lineWidth=2; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.stroke(); ctx.fillStyle='#c8ccd0'; ctx.fillRect(p.x-12,p.y-3+bobY,19,6); ctx.fillRect(p.x+2,p.y+2+bobY,6,9); ctx.fillStyle='#ffd66e'; ctx.beginPath(); ctx.arc(p.x+13,p.y-6+bobY,4.5,0,6.29); ctx.fill(); ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('FLARE PISTOL',p.x,p.y-18+bobY); }
+    else if(p.type==='atr'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-25,p.y-12+bobY,50,24,5); ctx.fill(); ctx.strokeStyle='#e8e4da'; ctx.lineWidth=2; roundRect(p.x-25,p.y-12+bobY,50,24,5); ctx.stroke(); ctx.strokeStyle='#8a6832'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(p.x-18,p.y+4+bobY); ctx.lineTo(p.x-4,p.y+1+bobY); ctx.stroke(); ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=3.4; ctx.beginPath(); ctx.moveTo(p.x-4,p.y+1+bobY); ctx.lineTo(p.x+19,p.y-3+bobY); ctx.stroke(); ctx.strokeStyle='#3a3a32'; ctx.lineWidth=2.4; ctx.beginPath(); ctx.moveTo(p.x+8,p.y-1+bobY); ctx.lineTo(p.x+5,p.y+8+bobY); ctx.moveTo(p.x+12,p.y-2+bobY); ctx.lineTo(p.x+14,p.y+8+bobY); ctx.stroke(); ctx.fillStyle='#e8e4da'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('AT RIFLE',p.x,p.y-18+bobY); }
+    else { ctx.fillStyle='#e8c33a'; ctx.beginPath(); ctx.arc(p.x,p.y+bobY,10,0,6.29); ctx.fill(); ctx.fillStyle='#fff2b0'; ctx.beginPath(); ctx.arc(p.x,p.y+bobY,5,0,6.29); ctx.fill(); }
+  });
+
+  /* runners */
+  G.runners.forEach(function(r){ drawSoldier(r.x,r.y,'#7d8aa0','#5a6a86',0,1,Math.sin(G.time*14)*3,false,'pow'); });
+
+  /* enemies */
+  G.enemies.forEach(function(e){
+    if(e.type==='inf') drawSoldier(e.x,e.y,'#5c6656','#39432f',Math.cos(e.faceA||1.57),Math.sin(e.faceA||1.57),Math.sin(e.wob)*1.1,false,'inf',(e.cool<0.18),(e.flashT>0)); /* rifleman: field-grey, Stahlhelm, full pack — bitmap slice set */
+    else if(e.type==='charger'){ /* SLICE V2: the Charger in his generated bitmap set — red armband, fixed bayonet with its glint painted in; frame 4 (the lunge) while he charges or winds up. The canvas bayonet overlay remains only as the no-bitmap fallback. */
+      var chgBit = !!SPR.frames['charger-0'];
+      drawSoldier(e.x,e.y,'#5c6656','#5f1a12',Math.cos(e.faceA||1.57),Math.sin(e.faceA||1.57),Math.sin(G.time*16)*1.3,false,'charger',(e.charging||e.pauseT>0),(e.flashT>0));
+      if(!chgBit){ ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=2.4; ctx.beginPath(); ctx.moveTo(e.x+13,e.y+4); ctx.lineTo(e.x+13,e.y-22); ctx.stroke(); ctx.fillStyle='rgba(255,255,255,.5)'; ctx.fillRect(e.x+12.4,e.y-22,1.2,5); }
+      if(e.pauseT>0){ ctx.fillStyle='#ff5a3c'; ctx.font='bold 28px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('!',e.x,e.y-30); } }
+    else if(e.type==='officer'){ drawSoldier(e.x,e.y,'#23232e','#c9a44e',Math.cos(e.faceA||1.57),Math.sin(e.faceA||1.57),Math.sin(e.wob||0)*1.1,false,'officer',(e.cool<0.18),(e.flashT>0)); /* Officer: charcoal, gold, peaked cap */ }
+    else if(e.type==='flamer'){
+      if(e.tele>0) drawFlameTelegraph(e.x,e.y,e.faceA,132,0.5);
+      if(e.flameT>0){ var fg2=ctx.createRadialGradient(e.x,e.y,8,e.x,e.y,150);
+        fg2.addColorStop(0,'rgba(255,170,60,.30)'); fg2.addColorStop(1,'rgba(255,80,20,0)');
+        ctx.fillStyle=fg2; ctx.beginPath(); ctx.arc(e.x,e.y,150,0,6.29); ctx.fill(); }
+      drawSoldier(e.x,e.y,'#b25a26','#7a2f1d',Math.cos(e.faceA||1.57),Math.sin(e.faceA||1.57),(e.flameT>0||e.tele>0)?0:Math.sin(e.wob||0)*1.1,false,'flamer',(e.flameT>0||e.tele>0),(e.flashT>0));
+      /* his fuel tank, proud at sprite scale (vector fallback only — the painted set carries its own tank) */
+      if(!SPR.frames['flamer-0']){ ctx.fillStyle='#7a2f1d'; roundRect(e.x-11,e.y-8,22,18,4); ctx.fill(); ctx.strokeStyle='#14100a'; ctx.lineWidth=1.5; roundRect(e.x-11,e.y-8,22,18,4); ctx.stroke();
+      ctx.fillStyle='#a85a24'; ctx.fillRect(e.x-11,e.y-2,22,3); ctx.fillStyle='#e8e4da'; ctx.beginPath(); ctx.arc(e.x,e.y+3,3.4,0,6.29); ctx.fill(); ctx.fillStyle='#c33a2e'; ctx.fillRect(e.x-0.6,e.y+0.6,1.2,2.4);
+      ctx.fillStyle='#2c2113'; ctx.fillRect(e.x-8,e.y-8,2,2); ctx.fillRect(e.x+6,e.y-8,2,2); ctx.fillRect(e.x-8,e.y+8,2,2); ctx.fillRect(e.x+6,e.y+8,2,2); }
+    }
+    else if(e.type==='sniper'){
+      if(e.aimT>0){ ctx.strokeStyle='rgba(255,60,40,'+(0.35+Math.sin(G.time*26)*0.25)+')'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(e.x,e.y); ctx.lineTo(G.px,G.py); ctx.stroke(); ctx.fillStyle='#ff5a3c'; ctx.beginPath(); ctx.arc(e.x+10,e.y-8,3,0,6.29); ctx.fill(); }
+      drawSoldier(e.x,e.y,'#6b6a4a','#3f3e2a',Math.cos(e.faceA||1.57),Math.sin(e.faceA||1.57),0,false,'sniper',(e.aimT>0),(e.flashT>0));
+    }
+    else if(e.type==='scout'){ drawSoldier(e.x,e.y,'#7a7d52','#4a4d2e',Math.cos(e.faceA||1.57),Math.sin(e.faceA||1.57),Math.sin(G.time*18)*1.6,false,'scout',false,(e.flashT>0)); }
+    else { drawSoldier(e.x,e.y,'#6a6248','#54370f',Math.cos(e.faceA||1.57),Math.sin(e.faceA||1.57),Math.sin(e.wob||0)*1.1,false,'thrower',(e.windup>0),(e.flashT>0)); ctx.fillStyle='#2e2e2a'; roundRect(e.x+10,e.y-16,10,20,2); ctx.fill(); ctx.fillStyle='#8a6c38'; ctx.fillRect(e.x+10,e.y-16,10,3); ctx.fillStyle='#c9a44e'; ctx.fillRect(e.x+13,e.y-9,4,3); /* Thrower: field-grey + grenade bandolier, satchel with brass clasp */
+      if(e.windup>0){ /* wind-up telegraph: pulsing ring + raised grenade */
+        ctx.strokeStyle='rgba(255,90,60,'+(0.5+Math.sin(G.time*20)*0.4)+')'; ctx.lineWidth=4;
+        ctx.beginPath(); ctx.arc(e.x,e.y,46+Math.sin(G.time*20)*6,0,6.29); ctx.stroke();
+        ctx.fillStyle='#ff5a3c'; ctx.font='bold 30px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('!',e.x,e.y-25);
+      } else { ctx.fillStyle='#ffe9a8'; ctx.font='bold 22px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('!',e.x,e.y-22); } }
+    if(e.flashT>0 && !SPR.frames[e.type+'-0']){ ctx.globalAlpha=Math.min(1,e.flashT/0.08)*0.85; ctx.fillStyle='#ffffff'; ctx.beginPath(); ctx.arc(e.x,e.y-2,14,0,6.29); ctx.fill(); ctx.globalAlpha=1; } /* 80ms white hit-flash (bitmap riflemen/chargers flash as a white silhouette of their frame instead) */
+  });
+
+  /* lob targets */
+  G.elobs.forEach(function(l){
+    var p=l.t/l.dur;
+    /* landing marker appears 0.5s before the grenade lands, then closes in */
+    if(l.dur-l.t<=0.5){
+      ctx.strokeStyle='rgba(255,80,60,.95)'; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.arc(l.tx,l.ty,l.rad||48,0,6.29); ctx.stroke();
+      ctx.beginPath(); ctx.arc(l.tx,l.ty,20*(1-p)+8,0,6.29); ctx.stroke();
+      ctx.fillStyle='rgba(255,80,60,.9)'; ctx.font='bold 16px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('✕',l.tx,l.ty+6);
+    }
+    ctx.fillStyle='#222'; var lx=l.sx+(l.tx-l.sx)*p, ly=l.sy+(l.ty-l.sy)*p - Math.sin(p*3.14)*70;
+    ctx.beginPath(); ctx.arc(lx,ly,5,0,6.29); ctx.fill();
+  });
+
+  /* aim cone/fan (Piece 5A channel 3): length equals the held weapon's range, drawn continuously;
+     the Scattergun's 55° fan is visibly wider than the rifle's 30° cone */
+  if(G.state==='playing'||G.state==='bossdying'){
+    var Wd=weaponDef(), aimA=Math.atan2(G.aim.y,G.aim.x);
+    ctx.fillStyle = G.weapon==='scattergun' ? 'rgba(255,170,60,.07)' : 'rgba(255,233,168,.045)';
+    ctx.beginPath(); ctx.moveTo(G.px,G.py); ctx.arc(G.px,G.py,Wd.range,aimA-Wd.fanHalf,aimA+Wd.fanHalf); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='rgba(255,233,168,.10)'; ctx.lineWidth=1.5;
+    ctx.beginPath();
+    ctx.moveTo(G.px,G.py); ctx.lineTo(G.px+Math.cos(aimA-Wd.fanHalf)*Wd.range,G.py+Math.sin(aimA-Wd.fanHalf)*Wd.range);
+    ctx.moveTo(G.px,G.py); ctx.lineTo(G.px+Math.cos(aimA+Wd.fanHalf)*Wd.range,G.py+Math.sin(aimA+Wd.fanHalf)*Wd.range);
+    ctx.stroke();
+  }
+
+  drawSquad();
+  /* player */
+  if(G.state==='playing'||G.state==='bossdying'){
+    /* player-only under-ring — he must be findable at a glance */
+    ctx.strokeStyle='rgba(255,255,255,.6)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(G.px,G.py,21,0,6.29); ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.08)';
+    ctx.beginPath(); ctx.arc(G.px,G.py,21,0,6.29); ctx.fill();
+    if(G.snag>0){ /* visible snag while in the wire */
+      ctx.strokeStyle='#e8e8e8'; ctx.lineWidth=2;
+      ctx.beginPath();
+      ctx.moveTo(G.px-14,G.py-7); ctx.lineTo(G.px-5,G.py+2); ctx.moveTo(G.px+13,G.py-10); ctx.lineTo(G.px+4,G.py-2); ctx.moveTo(G.px-3,G.py+12); ctx.lineTo(G.px+5,G.py+5);
+      ctx.stroke();
+    }
+    if(G.mode==='tank'){
+      /* Mark IV-style landship (v7 size): olive hull, track bands, sponson guns toward aim,
+         white ring emblem. Collision radius unchanged. */
+      ctx.save(); ctx.translate(G.px,G.py);
+      ctx.fillStyle='rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(0,8,40,30,0,0,6.29); ctx.fill();
+      ctx.fillStyle='#2e2c24'; roundRect(-34,-38,14,76,7); ctx.fill(); roundRect(20,-38,14,76,7); ctx.fill();
+      ctx.fillStyle='#77873f'; roundRect(-26,-34,52,68,12); ctx.fill();
+      ctx.strokeStyle='#0a0a0a'; ctx.lineWidth=3; roundRect(-26,-34,52,68,12); ctx.stroke();
+      ctx.fillStyle='#5c6c2e'; roundRect(-16,-22,32,44,8); ctx.fill();
+      ctx.fillStyle='#ffffff'; ctx.fillRect(-20,-30,9,6); /* one hard highlight block */
+      ctx.strokeStyle='#1c1a12'; ctx.lineWidth=6; ctx.beginPath(); ctx.moveTo(-24,0); ctx.lineTo(-24+G.aim.x*30,G.aim.y*30); ctx.moveTo(24,0); ctx.lineTo(24+G.aim.x*30,G.aim.y*30); ctx.stroke();
+      ctx.fillStyle='#ffffff'; ctx.beginPath(); ctx.arc(0,-2,8,0,6.29); ctx.fill();
+      ctx.fillStyle='#a33327'; ctx.beginPath(); ctx.arc(0,-2,4.5,0,6.29); ctx.fill();
+      if(G.invuln>0 && Math.floor(G.time*8)%2===0){ ctx.fillStyle='rgba(255,255,255,.35)'; roundRect(-26,-34,52,68,12); ctx.fill(); }
+      ctx.restore();
+    }
+    var blink = G.invuln>0 && Math.floor(G.time*8)%2===0; /* blink at 8Hz during 1.5s invulnerability */
+    if(G.mode==='tank'){ /* tank drawn above; skip the soldier */ }
+    else if(!blink){
+      // rifle first (under body edge) — only for the canvas figure; the bitmap frames carry their own rifle
+      if(!SPR.frames['player-0']){ ctx.strokeStyle='#241d12'; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.moveTo(G.px,G.py); ctx.lineTo(G.px+G.aim.x*26,G.py+G.aim.y*26); ctx.stroke(); }
+      drawSoldier(G.px-G.aim.x*G.recoil*3,G.py-G.aim.y*G.recoil*3,'#b3a055','#77622a',G.aim.x,G.aim.y,(mvNow?Math.sin(G.time*13)*1.4:0),true,null,firing(),false);
+    } else {
+      ctx.globalAlpha=0.45; drawSoldier(G.px,G.py,'#b3a055','#77622a',G.aim.x,G.aim.y,0,true,null,firing(),false); ctx.globalAlpha=1;
+    }
+  }
+
+  /* Player 2 (co-op): green uniform, white ring, P2 tag; down state lies flat with a revive ring.
+     In a vehicle mission he rides aboard (no separate body is drawn — he is in the vehicle). */
+  if(p2.active && G.mode!=='tank' && G.mode!=='plane' && (G.state==='playing'||G.state==='bossdying')){
+    ctx.strokeStyle='rgba(120,255,150,.65)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(p2.x,p2.y,20,0,6.29); ctx.stroke();
+    if(p2.down){
+      ctx.save(); ctx.translate(p2.x,p2.y); ctx.rotate(1.35); ctx.globalAlpha=0.85; ctx.restore();
+      drawSoldier(p2.x,p2.y,'#527a45','#33512a',0,1,0);
+      ctx.strokeStyle='#ffe9a8'; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(p2.x,p2.y,26,-1.57,-1.57+6.29*Math.max(0,1-p2.downT/9)); ctx.stroke();
+      ctx.fillStyle='#ff5a3c'; ctx.font='bold 13px "Courier New",monospace'; ctx.textAlign='center';
+      ctx.fillText(p2.reviveT>0?('REVIVING '+Math.ceil(2-p2.reviveT)+'…'):'DOWN — REVIVE ME!',p2.x,p2.y-34);
+    } else {
+      var p2blink = p2.invuln>0 && Math.floor(G.time*8)%2===0;
+      if(p2blink) ctx.globalAlpha=0.5;
+      if(!SPR.frames['player2-0']){ ctx.strokeStyle='#241d12'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(p2.x,p2.y); ctx.lineTo(p2.x+p2.aim.x*26,p2.y+p2.aim.y*26); ctx.stroke(); }
+      drawSoldier(p2.x,p2.y,'#527a45','#33512a',p2.aim.x,p2.aim.y,Math.sin(G.time*12)*1.2,false,null,false,false);
+      ctx.globalAlpha=1;
+      ctx.fillStyle='#bfffc9'; ctx.font='bold 11px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('P2',p2.x,p2.y-24);
+      if(p2.hp<100){ ctx.fillStyle='#000'; ctx.fillRect(p2.x-16,p2.y+20,32,5); ctx.fillStyle='#7ac74f'; ctx.fillRect(p2.x-15,p2.y+21,30*Math.max(0,p2.hp/100),3); }
+    }
+  }
+
+  /* bullets separated by hue AND size: player 5px orange · enemy 6px yellow-white */
+  ctx.save(); ctx.globalCompositeOperation='lighter';
+  G.bullets.forEach(function(b){ ctx.strokeStyle='rgba(255,170,60,.75)'; ctx.lineWidth=2.2; ctx.beginPath();
+    ctx.moveTo(b.x-(b.vx||0)*0.022,b.y-(b.vy||0)*0.022); ctx.lineTo(b.x,b.y); ctx.stroke();
+    ctx.fillStyle='#fff2c8'; ctx.beginPath(); ctx.arc(b.x,b.y,1.9,0,6.29); ctx.fill(); });
+  G.ebullets.forEach(function(b){ ctx.strokeStyle='rgba(255,110,70,.65)'; ctx.lineWidth=2.2; ctx.beginPath();
+    ctx.moveTo(b.x-(b.vx||0)*0.02,b.y-(b.vy||0)*0.02); ctx.lineTo(b.x,b.y); ctx.stroke();
+    ctx.fillStyle='#ffe9c8'; ctx.beginPath(); ctx.arc(b.x,b.y,2.2,0,6.29); ctx.fill(); });
+  ctx.restore();
+
+  /* grenades in flight (bazooka rounds fly flat with an arc bulge and a smoke trail) */
+  G.grenades.forEach(function(g){
+    /* telegraph ring growing to the full 88px blast radius over the 0.6s fuse */
+    ctx.strokeStyle='rgba(255,90,50,.85)'; ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.arc(g.x,g.y,Math.max(4,(g.t/g.fuse)*(g.radius||GRENADE_BLAST)),0,6.29); ctx.stroke();
+    var sh=1-g.t/g.fuse;
+    var arcLift = g.mortar ? Math.sin((g.t/g.fuse)*3.14)*78 : (g.bazooka ? Math.sin((g.t/g.fuse)*3.14)*34 : 14*(1-sh));
+    ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(g.x,g.y+10*sh+4,7,3,0,0,6.29); ctx.fill();
+    ctx.fillStyle= g.mortar? '#4a4d3a' : (g.bazooka? '#8a9a5b' : '#3f5230'); ctx.beginPath(); ctx.arc(g.x,g.y-arcLift,g.mortar?7.5:6,0,6.29); ctx.fill();
+    ctx.fillStyle='#222'; ctx.fillRect(g.x-2,g.y-arcLift-10,4,5);
+    if(g.bazooka){ ctx.fillStyle='#ffb028'; ctx.beginPath(); ctx.arc(g.x,g.y-arcLift,2.5,0,6.29); ctx.fill(); }
+  });
+
+  /* particles */
+  var flameSpr = draw._flameSpr;
+  if(flameSpr===undefined){
+    try{
+      var fc=document.createElement('canvas'); fc.width=fc.height=96;
+      var fgx=fc.getContext('2d');
+      var fgr=fgx.createRadialGradient(48,48,2,48,48,48);
+      fgr.addColorStop(0,'rgba(255,250,220,.95)'); fgr.addColorStop(0.16,'rgba(255,214,100,.9)');
+      fgr.addColorStop(0.42,'rgba(255,132,26,.72)'); fgr.addColorStop(0.72,'rgba(205,56,12,.36)');
+      fgr.addColorStop(1,'rgba(120,24,8,0)');
+      fgx.fillStyle=fgr; fgx.fillRect(0,0,96,96);
+      flameSpr=fc;
+    }catch(e){ flameSpr=null; }
+    draw._flameSpr=flameSpr;
+  }
+  G.parts.forEach(function(p){
+    if(p.type==='flame'){
+      var fl=p.t/(p.life||0.5), fa=Math.max(0,1-fl);
+      var fr=p.r*(1+0.35*Math.sin(G.time*31+(p.seed||0)));
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      ctx.globalAlpha=Math.min(1,fa*1.35)*(fl<0.10?fl/0.10:1)*0.62;
+      if(flameSpr) ctx.drawImage(flameSpr,p.x-fr,p.y-fr*0.92,fr*2,fr*1.84);
+      else { ctx.fillStyle='rgba(255,150,40,.8)'; ctx.beginPath(); ctx.arc(p.x,p.y,fr*0.7,0,6.29); ctx.fill(); }
+      ctx.restore(); ctx.globalAlpha=1;
+    } else if(p.type==='fSmoke'){
+      ctx.fillStyle='rgba(34,30,26,'+(0.34*(1-p.t/(p.life||1)))+')';
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.29); ctx.fill();
+    } else if(p.type==='casing'){
+      ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot||0);
+      ctx.fillStyle='#c9a44e'; ctx.fillRect(-2.4,-1,4.8,2); ctx.fillStyle='#8a6d1f'; ctx.fillRect(1.2,-1,1.2,2);
+      ctx.restore();
+    } else if(p.type==='ring'){
+      ctx.strokeStyle='rgba(255,205,130,'+(0.8*(1-p.t/(p.life||0.38)))+')'; ctx.lineWidth=3.5;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.29); ctx.stroke();
+      ctx.strokeStyle='rgba(120,86,44,'+(0.55*(1-p.t/(p.life||0.38)))+')'; ctx.lineWidth=6;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r*0.92,0,6.29); ctx.stroke();
+    } else
+    if(p.type==='art'){
+      var aa=1-p.t/(p.life||0.45);
+      ctx.fillStyle='rgba(255,170,60,'+(0.55*aa)+')'; ctx.fillRect(p.x-15,p.y-15,30,30);
+      ctx.fillStyle='rgba(255,242,200,'+(0.8*aa)+')'; ctx.fillRect(p.x-6,p.y-6,12,12);
+    } else if(p.type==='boom'){
+      /* Part G — CONTRA FIRE CLUSTER: 3–5 overlapping flickering clusters. Each cluster is a red
+         outer flame, an orange mid, and a white-yellow hot core; cluster sizes breathe out of
+         phase so the whole burst flickers like an 80s arcade fireball, then lingers as flame. */
+      var blife=p.life||0.55, ba=1-p.t/blife;
+      var clusters=p.clusters||[{ox:0,oy:0,s:1,ph:0}];
+      ctx.globalAlpha=Math.max(0,Math.min(1,ba*1.6));
+      for(var ci=clusters.length-1;ci>=0;ci--){
+        var c=clusters[ci];
+        var flick=0.82+0.28*Math.sin(G.time*34+c.ph)+0.12*Math.sin(G.time*57+c.ph*2);
+        var cr=Math.max(3,p.r*c.s*flick*(0.55+0.45*Math.min(1,p.t/0.14)));
+        var cx2=p.x+c.ox, cy2=p.y+c.oy;
+        ctx.fillStyle='#c22e12'; ctx.beginPath(); ctx.arc(cx2,cy2,cr,0,6.29); ctx.fill();
+        ctx.fillStyle='#ff6a00'; ctx.beginPath(); ctx.arc(cx2,cy2-cr*0.12,cr*0.72,0,6.29); ctx.fill();
+        ctx.fillStyle='#ffb028'; ctx.beginPath(); ctx.arc(cx2,cy2-cr*0.2,cr*0.48,0,6.29); ctx.fill();
+        ctx.fillStyle='#fff6c8'; ctx.beginPath(); ctx.arc(cx2,cy2-cr*0.26,cr*0.26,0,6.29); ctx.fill();
+      }
+      ctx.globalAlpha=1;
+    } else if(p.type==='ember'){
+      ctx.fillStyle='rgba(255,'+(140+Math.floor(80*Math.sin(p.t*22+p.x)))+',40,'+(1-p.t/(p.life||0.7))+')'; ctx.fillRect(p.x-2,p.y-2,4,4);
+    } else if(p.type==='smoke'){
+      ctx.fillStyle='rgba(38,34,30,'+(0.4*(1-p.t/(p.life||0.6)))+')'; ctx.beginPath(); ctx.arc(p.x,p.y,10+p.t*22,0,6.29); ctx.fill();
+    } else if(p.type==='spark'){
+      ctx.fillStyle='rgba(255,180,80,'+(1-p.t/(p.life||0.4))+')'; ctx.fillRect(p.x-2,p.y-2,4,4);
+    } else if(p.type==='muzzle'){
+      /* hotter, brighter muzzle flash (Part G): white core, yellow mid, orange fringe star */
+      ctx.fillStyle='#ff7a1e'; ctx.fillRect(p.x-9,p.y-3,18,6); ctx.fillRect(p.x-3,p.y-9,6,18);
+      ctx.fillStyle='#ffe98c'; ctx.fillRect(p.x-6,p.y-6,12,12);
+      ctx.fillStyle='#ffffff'; ctx.fillRect(p.x-3,p.y-3,6,6);
+    } else if(p.type==='pulse'){
+      ctx.strokeStyle='rgba(255,220,130,'+(0.85*(1-p.t/(p.life||0.5)))+')'; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.29); ctx.stroke();
+    } else if(p.type==='puff'){
+      ctx.fillStyle='rgba(220,210,180,'+(0.7*(1-p.t/(p.life||0.22)))+')'; ctx.fillRect(p.x-5,p.y-5,10,10);
+    } else if(p.type==='fall'){
+      /* ART SLICE: slice figures fall in their generated bitmap fall frame */
+      var fallKey = p.spr ? (p.spr+'-'+(p.spr==='brute'?4:(p.spr==='flamer'?0:5))) : null;
+      if(fallKey && SPR.frames[fallKey]){
+        var fimg=SPR.frames[fallKey];
+        var fw = p.spr==='brute'?126:(p.spr==='player'?96:88), fh=fw*fimg.height/fimg.width;
+        ctx.save(); ctx.translate(p.x,p.y+6); ctx.globalAlpha=Math.max(0,1-p.t/(p.life||0.55));
+        ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(0,fh*0.32,fw*0.42,fh*0.16,0,0,6.29); ctx.fill();
+        ctx.drawImage(fimg,-fw/2,-fh/2,fw,fh);
+        ctx.restore(); ctx.globalAlpha=1;
+      } else {
+      /* death fall at the new sprite scale: shaded tunic, shaded face, helmet, limbs splayed */
+      ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.ang*Math.min(1,p.t/0.3)); ctx.scale(1.55,1.55); ctx.globalAlpha=Math.max(0,1-p.t/(p.life||0.55));
+      ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(0,7,13,4,0,0,6.29); ctx.fill();
+      ctx.fillStyle='#363124'; ctx.fillRect(-11,2,7,9); ctx.fillRect(5,3,7,8); /* legs */
+      ctx.fillStyle='#14100a'; ctx.fillRect(-12,9,8,3); ctx.fillRect(5,9,8,3); /* boots */
+      ctx.fillStyle=p.uniform||'#4a6fa5'; roundRect(-10,-6,20,13,4); ctx.fill();
+      ctx.fillStyle='rgba(0,0,0,.25)'; roundRect(3,-6,7,13,4); ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.14)'; ctx.fillRect(-9,-5,3,11);
+      ctx.strokeStyle='#0a0a0a'; ctx.lineWidth=1; roundRect(-10,-6,20,13,4); ctx.stroke();
+      ctx.fillStyle='#c99f74'; ctx.beginPath(); ctx.arc(0,-11,6.4,0,6.29); ctx.fill();
+      ctx.fillStyle='#e6c298'; ctx.beginPath(); ctx.arc(-1.6,-12.4,3.8,0,6.29); ctx.fill();
+      ctx.fillStyle='#4a4d45'; ctx.beginPath(); ctx.arc(0,-12,7.6,3.14,0); ctx.fill(); ctx.fillRect(-7.6,-12,15.2,2.6);
+      ctx.fillStyle='#fff'; ctx.fillRect(-4,-15.4,3,1.6);
+      ctx.restore(); ctx.globalAlpha=1;
+      }
+    } else if(p.type==='mud'){
+      ctx.fillStyle='rgba(74,56,20,'+(0.75*(1-p.t/(p.life||0.3)))+')';
+      ctx.fillRect(p.x-7,p.y-3,5,4); ctx.fillRect(p.x+3,p.y-6,4,4); ctx.fillRect(p.x-2,p.y+3,6,4); ctx.fillRect(p.x+7,p.y+2,3,3);
+    } else if(p.type==='dust'){
+      p.x+= (p.vx||24)*0.016; p.y+=(p.vy||5)*0.016;
+      ctx.fillStyle='rgba(216,203,170,'+(0.20*(1-p.t/(p.life||1.6)))+')'; ctx.beginPath(); ctx.ellipse(p.x,p.y,16,5,0,0,6.29); ctx.fill();
+    } else if(p.type==='flash'){
+      ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='rgba(255,240,180,'+(0.75*(1-p.t/0.18))+')'; ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.setTransform(ZS,0,0,ZS,(shx-RCX)*ZS,(shy-RCY)*ZS);
+    }
+  });
+
+  /* foreground grade — ART LIFT: warm top light + edge vignette in screen space,
+     so the frame reads as one lit scene rather than flat tiles */
+  ctx.setTransform(1,0,0,1,0,0);
+  var vg=ctx.createRadialGradient(canvas.width/2,canvas.height*0.42,canvas.height*0.36,canvas.width/2,canvas.height*0.52,canvas.height*0.86);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(8,5,2,.42)');
+  ctx.fillStyle=vg; ctx.fillRect(0,0,canvas.width,canvas.height);
+  var wg=ctx.createLinearGradient(0,0,0,canvas.height);
+  wg.addColorStop(0,'rgba(255,214,130,.06)'); wg.addColorStop(0.5,'rgba(0,0,0,0)'); wg.addColorStop(1,'rgba(10,6,2,.10)');
+  ctx.fillStyle=wg; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.setTransform(ZS,0,0,ZS,(shx-RCX)*ZS,(shy-RCY)*ZS);
+
+  drawWeatherFx(shx,shy);
+  /* floats */
+  ctx.textAlign='center';
+  G.floats.forEach(function(f){
+    ctx.font='bold 17px "Courier New",monospace';
+    ctx.fillStyle='#000'; ctx.fillText(f.txt,f.x+2,f.y+2);
+    ctx.fillStyle='#ffe9a8'; ctx.fillText(f.txt,f.x,f.y);
+  });
+
+  /* north arrow hint at start */
+  if(G.state==='playing' && G.py>WORLD_H-700){
+    ctx.font='bold 22px "Courier New",monospace'; ctx.textAlign='center';
+    ctx.fillStyle='rgba(255,233,168,'+(0.6+Math.sin(G.time*4)*0.3)+')';
+    ctx.fillText('▲ ADVANCE NORTH ▲', 270, G.camY+viewH-228);
+  }
+  /* frame outside the playfield takes the current sector's ART BIBLE ground colour */
+  var fc = {1:'#74512a',2:'#6f6a5c',3:'#8a6f38',4:'#77604f',5:'#556030',6:'#71634f',7:'#5d7050',8:'#76743c',9:'#6e5a38',10:'#62655c'}[sectorOf(G.py)] || '#74512a';
+  if(fc!==frameColCache){ frameColCache=fc; wrap.style.background=fc; document.body.style.background=fc; }
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function drawProp(d){
+  var x=d.x, y=d.y;
+  if(d.t==='sign'){ ctx.fillStyle='#4a3a22'; ctx.fillRect(x-3,y-6,6,40); ctx.fillStyle='#6b5836'; roundRect(x-62,y-28,124,25,3); ctx.fill(); ctx.strokeStyle='#2c2113'; ctx.lineWidth=2; roundRect(x-62,y-28,124,25,3); ctx.stroke(); ctx.fillStyle='#ffe9a8'; ctx.font='bold 12px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText(d.txt||'',x,y-11); if(d.sub){ ctx.fillStyle='#3a2f1c'; roundRect(x-68,y+2,136,20,3); ctx.fill(); ctx.strokeStyle='#ffe9a8'; ctx.lineWidth=1.5; roundRect(x-68,y+2,136,20,3); ctx.stroke(); ctx.fillStyle='#fff'; ctx.font='bold 11px "Courier New",monospace'; ctx.fillText(d.sub,x,y+16); } }
+  else if(d.t==='barrel'){ ctx.fillStyle='#5a6148'; roundRect(x-9,y-12,18,24,4); ctx.fill(); ctx.fillStyle='#3f4634'; ctx.fillRect(x-9,y-4,18,3); ctx.fillRect(x-9,y+4,18,3); ctx.fillStyle='#e3e4df'; ctx.fillRect(x-5,y-10,4,3); }
+  else if(d.t==='ammo'){ ctx.fillStyle='#3f5230'; ctx.fillRect(x-14,y-7,28,14); ctx.fillStyle='#ffe9a8'; ctx.font='bold 9px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('AMMO',x,y+3); }
+  else if(d.t==='stretcher'){ ctx.fillStyle='#7a6a4a'; ctx.fillRect(x-22,y-5,44,10); ctx.fillStyle='#8a2f24'; ctx.fillRect(x-3,y-5,6,10); ctx.fillRect(x-9,y-2,18,4); }
+  else if(d.t==='cross'){ ctx.fillStyle='#e8e2d2'; roundRect(x-20,y-20,40,40,4); ctx.fill(); ctx.fillStyle='#c33a2e'; ctx.fillRect(x-4,y-13,8,26); ctx.fillRect(x-13,y-4,26,8); }
+  else if(d.t==='well'){ ctx.fillStyle='#7b7b74'; ctx.beginPath(); ctx.arc(x,y,17,0,6.29); ctx.fill(); ctx.fillStyle='#22303a'; ctx.beginPath(); ctx.arc(x,y,11,0,6.29); ctx.fill(); ctx.fillStyle='#4a3a22'; ctx.fillRect(x-2,y-32,4,18); ctx.fillRect(x-17,y-34,34,5); }
+  else if(d.t==='cart'){ ctx.fillStyle='#6e5836'; ctx.fillRect(x-24,y-10,48,16); ctx.fillStyle='#3a2d18'; ctx.beginPath(); ctx.arc(x-16,y+10,8,0,6.29); ctx.arc(x+16,y+10,8,0,6.29); ctx.fill(); ctx.strokeStyle='#4a3a22'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(x+24,y-4); ctx.lineTo(x+38,y-14); ctx.stroke(); }
+  else if(d.t==='rubble'){ ctx.fillStyle='#6d6d66'; ctx.beginPath(); ctx.moveTo(x-20,y+10); ctx.lineTo(x-6,y-8); ctx.lineTo(x+8,y+2); ctx.lineTo(x+20,y-12); ctx.lineTo(x+24,y+10); ctx.closePath(); ctx.fill(); ctx.fillStyle='#7b7b74'; ctx.fillRect(x-12,y-2,10,8); ctx.fillRect(x+4,y-8,9,7); }
+  else if(d.t==='church'){ ctx.fillStyle='#8a8578'; ctx.fillRect(x-14,y-52,28,64); ctx.fillStyle='#5c564a'; ctx.beginPath(); ctx.moveTo(x-18,y-52); ctx.lineTo(x,y-72); ctx.lineTo(x+18,y-52); ctx.closePath(); ctx.fill(); ctx.fillStyle='#2c2c28'; ctx.fillRect(x-5,y-34,10,16); ctx.fillStyle='#c33a2e'; ctx.fillRect(x-2,y-68,4,12); ctx.fillRect(x-6,y-64,12,4); }
+  else if(d.t==='gunpit'){ drawSandbags(x-46,y-6,92,20); ctx.strokeStyle='#2e2e2a'; ctx.lineWidth=8; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+4,y-34); ctx.stroke(); ctx.fillStyle='#3c3f34'; ctx.beginPath(); ctx.arc(x,y+2,13,0,6.29); ctx.fill(); }
+  else if(d.t==='periscope'){ ctx.fillStyle='#3a3f3a'; ctx.fillRect(x-2,y-16,4,18); ctx.fillRect(x-2,y-18,10,5); }
+  else if(d.t==='dugout'){ ctx.fillStyle='#241c10'; roundRect(x-24,y-14,48,28,4); ctx.fill(); ctx.fillStyle='#6b5836'; ctx.fillRect(x-28,y-18,56,7); ctx.fillStyle='#ffb84d'; ctx.fillRect(x-3,y-6,6,10); }
+}
+function drawSandbags(x,y,w,h){
+  /* ART LIFT sandbags: every bag individually shaded — lit top, mid body, dark foot,
+     stitched seam and tied neck — stacked in two offset rows on a shadowed base. */
+  ctx.fillStyle='rgba(0,0,0,.30)'; roundRect(x+2,y+3,w,h,5); ctx.fill();
+  ctx.fillStyle='#6e6242'; roundRect(x,y,w,h,5); ctx.fill();
+  function bag(bx,by,bw,bh,seed){
+    var bt=hash(bx*1.7+seed,by*0.71);
+    if(bt>0.06){
+      ctx.fillStyle= bt>0.72?'#a8946a':(bt<0.3?'#bfae7c':'#b3a06e'); roundRect(bx,by,bw,bh,4); ctx.fill(); /* per-bag cloth tone */
+      ctx.fillStyle='#d3bf8d'; roundRect(bx+1.5,by+1,bw-3,bh*0.42,3); ctx.fill();
+      ctx.fillStyle='rgba(255,246,210,.35)'; ctx.fillRect(bx+3,by+1.6,bw*0.4,1.8);
+      ctx.fillStyle='rgba(60,48,22,.45)'; ctx.fillRect(bx+2,by+bh-3,bw-4,2);
+      ctx.fillStyle='rgba(52,40,16,.35)'; ctx.fillRect(bx+2,by+bh-4.5,bw*0.45,1.6); /* mud splash up the cloth */
+      ctx.strokeStyle='rgba(40,32,14,.55)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(bx+bw/2,by+2); ctx.lineTo(bx+bw/2,by+bh-2); ctx.stroke();
+      ctx.strokeStyle='rgba(70,58,30,.7)'; ctx.lineWidth=0.8; ctx.setLineDash([2,2]); ctx.beginPath(); ctx.moveTo(bx+2.5,by+2); ctx.lineTo(bx+2.5,by+bh-2); ctx.stroke(); ctx.setLineDash([]); /* stitch line */
+      ctx.fillStyle='#8a7a52'; ctx.fillRect(bx+bw-4,by+1,3,3); /* tied neck */
+      ctx.fillStyle='rgba(30,22,10,.5)'; ctx.fillRect(bx+bw-3.4,by+0.6,1.6,1.6);
+    }
+  }
+  for(var bx2=x+3;bx2<x+w-10;bx2+=17){ bag(bx2,y+2,15.5,h/2-2.5,bx2); }
+  for(var bx3=x+11;bx3<x+w-10;bx3+=17){ bag(bx3,y+h/2+0.5,15.5,h/2-2.5,bx3+40); }
+  ctx.fillStyle='rgba(0,0,0,.18)'; ctx.fillRect(x+6+hash(y,x)*(Math.max(10,w-30)),y+3,7,4); ctx.fillRect(x+6+hash(x,y+9)*(Math.max(10,w-30)),y+h-8,6,4);
+  ctx.strokeStyle='#14100a'; ctx.lineWidth=2; roundRect(x,y,w,h,5); ctx.stroke();
+}
+function drawCrate(x,y,w,h){
+  /* ART LIFT crate: planked wood with grain, lit top edge, shaded foot, iron corner nails */
+  ctx.fillStyle='rgba(0,0,0,.28)'; ctx.fillRect(x+2,y+3,w,h);
+  ctx.fillStyle='#8a6c38'; ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='#a07c42'; ctx.fillRect(x,y,w,Math.max(3,h*0.30));
+  ctx.fillStyle='#6b5226'; ctx.fillRect(x,y+h-Math.max(3,h*0.24),w,Math.max(3,h*0.24));
+  ctx.strokeStyle='rgba(52,36,12,.65)'; ctx.lineWidth=1.2;
+  ctx.beginPath(); ctx.moveTo(x,y+h*0.34); ctx.lineTo(x+w,y+h*0.34); ctx.moveTo(x,y+h*0.68); ctx.lineTo(x+w,y+h*0.68); ctx.stroke();
+  ctx.strokeStyle='rgba(255,230,160,.14)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(x+3,y+h*0.18); ctx.lineTo(x+w-5,y+h*0.18); ctx.moveTo(x+5,y+h*0.52); ctx.lineTo(x+w-3,y+h*0.52); ctx.stroke(); /* grain */
+  ctx.strokeStyle='#4a3614'; ctx.lineWidth=3; ctx.strokeRect(x+1.5,y+1.5,w-3,h-3);
+  ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+w,y+h); ctx.moveTo(x+w,y); ctx.lineTo(x,y+h); ctx.stroke();
+  ctx.fillStyle='#2c2110'; ctx.fillRect(x+3,y+3,2.6,2.6); ctx.fillRect(x+w-6,y+3,2.6,2.6); ctx.fillRect(x+3,y+h-6,2.6,2.6); ctx.fillRect(x+w-6,y+h-6,2.6,2.6); /* nails */
+}
+function drawWire(x,y,w,h){
+  /* ART REBUILD wire — concertina coils that READ as wire at a glance: a dark ground
+     shadow, then overlapping coil rings (dark back arc, bright front arc, white glint),
+     cross-bracing strands, barb ticks, and leaning screw posts. Bright steel on dark
+     mud keeps the gameplay line unmissable over the richer ground. */
+  ctx.fillStyle='rgba(0,0,0,.30)'; ctx.beginPath(); ctx.ellipse(x+w/2,y+h+3,w/2,h*0.45,0,0,6.29); ctx.fill();
+  for(var px=x;px<x+w;px+=34){ var lean=(hash(px,y)-0.5)*3; ctx.fillStyle='#3d362b'; ctx.fillRect(px+lean,y-4,4,h+8); ctx.fillStyle='#7a6f58'; ctx.fillRect(px+lean,y-4,4,2.4); ctx.fillStyle='#22201a'; ctx.fillRect(px+lean-1.5,y+h+2,7,2.4); }
+  ctx.strokeStyle='rgba(30,30,32,.85)'; ctx.lineWidth=2.6; ctx.beginPath();
+  for(var cx0=x+8;cx0<x+w;cx0+=15){ ctx.moveTo(cx0+7,y+h*0.5); ctx.ellipse(cx0,y+h*0.5,7,h*0.62,0,0.5,2.7); }
+  ctx.stroke();
+  ctx.strokeStyle='#aeb6bc'; ctx.lineWidth=1.9; ctx.beginPath();
+  for(var cx1=x+8;cx1<x+w;cx1+=15){ ctx.moveTo(cx1+7,y+h*0.5); ctx.ellipse(cx1,y+h*0.5,7,h*0.62,0,2.9,5.9); }
+  ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.lineWidth=1; ctx.beginPath();
+  for(var cx2=x+8;cx2<x+w;cx2+=15){ ctx.moveTo(cx2+3,y+h*0.5-3); ctx.ellipse(cx2,y+h*0.5,7,h*0.62,0,3.6,4.6); }
+  ctx.stroke();
+  ctx.strokeStyle='#7d838a'; ctx.lineWidth=1.3; ctx.beginPath();
+  ctx.moveTo(x,y+1); ctx.lineTo(x+w,y+h-1); ctx.moveTo(x,y+h-1); ctx.lineTo(x+w,y+1); ctx.stroke(); /* bracing strands */
+  ctx.strokeStyle='#d6dce0'; ctx.lineWidth=1.1; ctx.beginPath();
+  for(var wx2=x+5;wx2<x+w;wx2+=15){ var wy2=y+h*0.5+((wx2*7)%3-1)*3; ctx.moveTo(wx2,wy2); ctx.lineTo(wx2+3,wy2-3.4); ctx.moveTo(wx2,wy2); ctx.lineTo(wx2+3,wy2+3.4); }
+  ctx.stroke(); /* barbs */
+}
+function drawRock(x,y,w,h){
+  /* ART LIFT quarry rock: stratified slate — lit crown, banded strata, shaded foot,
+     scree at the base and two crack systems. */
+  ctx.fillStyle='rgba(0,0,0,.25)'; ctx.fillRect(x+2,y+3,w,h);
+  ctx.fillStyle='#6a6d63'; ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='#8b8d80'; ctx.fillRect(x,y,w,6);
+  ctx.fillStyle='#7a7c70'; ctx.fillRect(x,y+6,w,4);
+  ctx.fillStyle='#565a4e'; ctx.fillRect(x,y+h*0.52,w,4); ctx.fillRect(x,y+h*0.74,w,3);
+  ctx.fillStyle='#45483e'; ctx.fillRect(x,y+h-8,w,8);
+  ctx.fillStyle='#a3a596'; ctx.fillRect(x+5,y+7,Math.min(26,Math.max(4,w-10)),4); if(hash(x,y)>0.35&&w>44) ctx.fillRect(x+w-30,y+11,20,4);
+  ctx.fillStyle='rgba(255,255,255,.13)'; ctx.fillRect(x+8,y+13,Math.min(18,Math.max(3,w-14)),2.4);
+  ctx.fillStyle='#3a3d34'; ctx.fillRect(x+4,y+h-3,7,3); ctx.fillRect(x+w-16,y+h-2,9,2.6); if(w>60) ctx.fillRect(x+w*0.5,y+h-3,6,3); /* scree */
+  ctx.strokeStyle='#22241e'; ctx.lineWidth=2; ctx.strokeRect(x,y,w,h);
+  ctx.strokeStyle='rgba(30,32,24,.75)'; ctx.lineWidth=2; ctx.beginPath(); var rkx=x+w*0.35; ctx.moveTo(rkx,y+5); ctx.lineTo(rkx+5,y+h*0.5); ctx.lineTo(rkx+1,y+h-9); ctx.moveTo(x+w*0.68,y+4); ctx.lineTo(x+w*0.64,y+h*0.4); ctx.stroke();
+}
+function drawStone(x,y,w,h,fill,shade){
+  /* ART LIFT masonry: coursed blocks with per-block tone shift, lit crown, shaded foot,
+     mortar shading, shell chips, moss at the base and a branching crack. */
+  ctx.fillStyle='rgba(0,0,0,.24)'; ctx.fillRect(x+2,y+3,w,h);
+  ctx.fillStyle=fill||'#cdbb9e'; ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='rgba(255,248,225,.28)'; ctx.fillRect(x,y,w,5);
+  ctx.fillStyle=shade||'#b3a184'; ctx.fillRect(x,y+h-7,w,7);
+  var rowH=h/2;
+  for(var ry=0;ry<2;ry++){
+    for(var sx2=x+(ry?15:0);sx2<x+w;sx2+=30){
+      var tone=hash(sx2,y+ry*7);
+      ctx.fillStyle = tone>0.6?'rgba(255,255,255,.07)':(tone<0.3?'rgba(0,0,0,.08)':'rgba(0,0,0,0)');
+      ctx.fillRect(sx2,y+ry*rowH,Math.min(30,x+w-sx2),rowH);
+    }
+  }
+  ctx.strokeStyle='rgba(44,33,19,.75)'; ctx.lineWidth=1.6;
+  ctx.beginPath(); for(var sx=x+22;sx<x+w;sx+=30){ ctx.moveTo(sx,y); ctx.lineTo(sx,y+rowH); } for(var sx3=x+37;sx3<x+w;sx3+=30){ ctx.moveTo(sx3,y+rowH); ctx.lineTo(sx3,y+h); } ctx.moveTo(x,y+rowH); ctx.lineTo(x+w,y+rowH); ctx.stroke();
+  ctx.strokeStyle='#14100a'; ctx.lineWidth=2; ctx.strokeRect(x,y,w,h);
+  ctx.fillStyle='#8a7a5c'; ctx.fillRect(x+4,y+3,9,5); if(hash(x,y)>0.4) ctx.fillRect(x+w-16,y+h-13,10,6);
+  ctx.fillStyle='rgba(52,66,30,.35)'; ctx.fillRect(x+3,y+h-5,Math.min(26,w-6),3); if(w>50) ctx.fillRect(x+w-24,y+h-4,16,2.6); /* moss */
+  ctx.strokeStyle='rgba(20,16,10,.65)'; ctx.lineWidth=2; ctx.beginPath(); var cxk=x+w*0.3; ctx.moveTo(cxk,y+4); ctx.lineTo(cxk+5,y+h*0.4); ctx.lineTo(cxk+1,y+h*0.62); ctx.moveTo(cxk+5,y+h*0.4); ctx.lineTo(cxk+11,y+h*0.55); ctx.stroke();
+}
+function drawTree(x,y){
+  /* ART LIFT shattered tree: shaded splintered trunk, snapped branches, root flare,
+     fallen limb and a soft canopy shadow pool. */
+  ctx.fillStyle='rgba(0,0,0,.26)'; ctx.beginPath(); ctx.ellipse(x+3,y+17,17,6,0,0,6.29); ctx.fill();
+  ctx.strokeStyle='#241c12'; ctx.lineWidth=7;
+  ctx.beginPath(); ctx.moveTo(x,y+16); ctx.lineTo(x+3,y-18); ctx.stroke();
+  ctx.strokeStyle='#4a3d2a'; ctx.lineWidth=4.5;
+  ctx.beginPath(); ctx.moveTo(x+1,y+14); ctx.lineTo(x+3,y-16); ctx.stroke();
+  ctx.strokeStyle='#5c4d34'; ctx.lineWidth=1.8;
+  ctx.beginPath(); ctx.moveTo(x+2,y+10); ctx.lineTo(x+3,y-14); ctx.stroke(); /* bark light */
+  ctx.strokeStyle='#33291b'; ctx.lineWidth=3.4;
+  ctx.beginPath(); ctx.moveTo(x+2,y-6); ctx.lineTo(x+16,y-17); ctx.moveTo(x+2,y-10); ctx.lineTo(x-12,y-21); ctx.moveTo(x+3,y-14); ctx.lineTo(x+9,y-24); ctx.stroke();
+  ctx.strokeStyle='#574631'; ctx.lineWidth=1.6;
+  ctx.beginPath(); ctx.moveTo(x+2,y-6); ctx.lineTo(x+15,y-16); ctx.moveTo(x+2,y-10); ctx.lineTo(x-11,y-20); ctx.stroke();
+  ctx.fillStyle='#c9b98f'; ctx.beginPath(); ctx.moveTo(x+3,y-26); ctx.lineTo(x+0.5,y-18); ctx.lineTo(x+6,y-18); ctx.closePath(); ctx.fill(); /* splintered top */
+  ctx.strokeStyle='#3a3125'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(x+10,y+15); ctx.lineTo(x+24,y+19); ctx.stroke(); /* fallen limb */
+  ctx.fillStyle='#2c251b'; ctx.beginPath(); ctx.ellipse(x,y+17,13,5,0,0,6.29); ctx.fill();
+  ctx.fillStyle='#57462c'; ctx.fillRect(x-8,y+14,5,2.4); ctx.fillRect(x+5,y+15,6,2.4); /* roots */
+}
+/* ---------- VEHICLE MISSION 2 rendering — the air strip ----------
+   Drawn in the game's own art language: the same mud/olive ground family and speckle as
+   the ground game, emplacements drawn like the ground game's objectives, and the
+   biplane in the tank's palette (olive hull, white ring emblem) — one art standard
+   across foot, tank and air, per the art-consistency principle. */
+function drawBiplane(x,y,body,wing,flip,propT){
+  ctx.save(); ctx.translate(x,y); if(flip) ctx.scale(1,-1);
+  ctx.fillStyle='rgba(0,0,0,.30)'; ctx.beginPath(); ctx.ellipse(3,5,15,24,0,0,6.29); ctx.fill(); /* shadow on the ground far below reads as offset — kept tight, top-down */
+  ctx.fillStyle=wing; ctx.fillRect(-26,-8,52,7); ctx.fillRect(-26,2,52,7); /* the two wings of the biplane */
+  ctx.fillStyle='rgba(0,0,0,.25)'; ctx.fillRect(-26,-1,52,3);
+  ctx.fillStyle=body; roundRect(-6,-24,12,44,6); ctx.fill(); /* fuselage, nose north */
+  ctx.strokeStyle='#14100a'; ctx.lineWidth=1.6; roundRect(-6,-24,12,44,6); ctx.stroke();
+  ctx.fillStyle=wing; ctx.fillRect(-13,15,26,6); /* tailplane */
+  ctx.fillStyle='#241d12'; ctx.fillRect(-2.5,15,5,9); /* fin */
+  ctx.fillStyle='#e8e4da'; ctx.beginPath(); ctx.arc(0,-3,5.4,0,6.29); ctx.fill(); /* cockpit ring emblem — the tank's white ring, carried into the air */
+  ctx.fillStyle='#a33327'; ctx.beginPath(); ctx.arc(0,-3,3,0,6.29); ctx.fill();
+  ctx.fillStyle='#3a2c14'; ctx.beginPath(); ctx.arc(0,6,3.4,0,6.29); ctx.fill(); /* rear cockpit — the gunner's seat */
+  ctx.globalAlpha=0.35+0.2*Math.sin(propT*40); ctx.strokeStyle='#d8d2c0'; ctx.lineWidth=2.4;
+  ctx.beginPath(); ctx.moveTo(-11,-25); ctx.lineTo(11,-25); ctx.stroke(); ctx.globalAlpha=1; /* propeller blur */
+  ctx.restore();
+}
+function drawPlane(){
+  var P=G.plane; if(!P) return;
+  var shx = G.shake? (Math.random()-0.5)*G.shake : 0;
+  var shy = G.shake? (Math.random()-0.5)*G.shake : 0;
+  ctx.setTransform(SCALE,0,0,SCALE,shx*SCALE,shy*SCALE);
+  var pd = planeDist(), psy = planeScreenY();
+  var topD = pd - (psy+60), botD = pd + (viewH-psy+60); /* strip distances on screen, with margin */
+  /* the ground far below — Strongpoint country: concrete grey-olive over churned earth */
+  ctx.fillStyle='#62655c'; ctx.fillRect(0,0,VIEW_W,viewH);
+  ctx.fillStyle='#5a5e50'; ctx.fillRect(0,0,190,viewH); ctx.fillStyle='#686b58'; ctx.fillRect(380,0,160,viewH);
+  /* scrolling speckle in strip coordinates — the ground game's texture, flown over */
+  for(var gy=Math.floor(topD/18)*18; gy<botD; gy+=18){
+    for(var gx=0;gx<VIEW_W;gx+=18){
+      var hh=hash(gx*1.31,gy*2.17);
+      ctx.fillStyle = hh>0.6 ? 'rgba(30,26,16,.20)' : 'rgba(230,222,190,.10)';
+      ctx.fillRect(gx+hh*12, planeSY(gy)+ (hh*7), 3.4, 2.4);
+    }
+  }
+  /* a road and a rail line running north — orientation while the ground slides */
+  ctx.fillStyle='#77603c'; ctx.fillRect(238,0,64,viewH);
+  ctx.fillStyle='rgba(0,0,0,.18)'; ctx.fillRect(238,0,5,viewH); ctx.fillRect(297,0,5,viewH);
+  ctx.fillStyle='#54370f';
+  for(var sy9=Math.floor(topD/44)*44; sy9<botD; sy9+=44) ctx.fillRect(96,planeSY(sy9),52,7);
+  ctx.fillStyle='#6a7076'; ctx.fillRect(112,0,5,viewH); ctx.fillRect(127,0,5,viewH);
+  /* flak-pit dressing along the strip */
+  [[86,430],[452,905],[70,1460],[462,1990],[250,2400]].forEach(function(fp){
+    var fy=planeSY(fp[1]); if(fy<-50||fy>viewH+50) return;
+    drawSandbags(fp[0]-22,fy+6,44,10);
+    ctx.fillStyle='#3a3f45'; ctx.beginPath(); ctx.arc(fp[0],fy,8,0,6.29); ctx.fill();
+    ctx.strokeStyle='#14181c'; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(fp[0],fy); ctx.lineTo(fp[0],fy-14); ctx.stroke();
+  });
+  /* the landing strip at the far edge */
+  if(botD>PLANE_LEN-160){
+    var lsTop=planeSY(PLANE_LEN+240), lsBot=planeSY(PLANE_LEN-160);
+    ctx.fillStyle='#4c4f4a'; ctx.fillRect(185,lsTop,170,lsBot-lsTop);
+    ctx.fillStyle='#e8e4da';
+    for(var ld=PLANE_LEN-120; ld<PLANE_LEN+220; ld+=44) ctx.fillRect(266,planeSY(ld),8,22);
+    ctx.fillStyle='#ffe9a8'; ctx.font='bold 15px "Courier New",monospace'; ctx.textAlign='center';
+    ctx.fillText('LANDING STRIP',270,planeSY(PLANE_LEN+268));
+  }
+  /* ground targets — the mission: emplacements in the objective drawing language */
+  P.targets.forEach(function(t){
+    var ty=planeSY(t.d); if(ty<-70||ty>viewH+70) return;
+    if(!t.alive){ ctx.fillStyle='rgba(0,0,0,.4)'; ctx.fillRect(t.x-26,ty-6,52,15); ctx.fillStyle='#33291a'; ctx.fillRect(t.x-18,ty-3,15,7); ctx.fillRect(t.x+4,ty-4,16,8);
+      if(G.state==='playing' && Math.random()<0.3) P.parts.push({type:'smoke2',x:t.x+(Math.random()-0.5)*20,d:t.d,t:0,life:0.9});
+      return; }
+    ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(t.x,ty+13,34,7,0,0,6.29); ctx.fill();
+    drawSandbags(t.x-32,ty+8,64,13);
+    if(t.type==='gun'){ ctx.fillStyle='#3a3f45'; ctx.beginPath(); ctx.arc(t.x,ty+4,13,0,6.29); ctx.fill(); ctx.strokeStyle='#14181c'; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(t.x,ty+2); ctx.lineTo(t.x,ty-22); ctx.stroke(); }
+    else if(t.type==='ammo'){ ctx.fillStyle='#3f5230'; ctx.fillRect(t.x-22,ty-6,20,16); ctx.fillRect(t.x+2,ty-6,20,16); ctx.fillStyle='#5c7040'; ctx.fillRect(t.x-12,ty-15,24,12); ctx.fillStyle='#c9a44e'; ctx.fillRect(t.x-18,ty-2,3,7); ctx.fillRect(t.x+8,ty-2,3,7); }
+    else { ctx.fillStyle='#7a3a1a'; roundRect(t.x-20,ty-12,15,24,3); ctx.fill(); roundRect(t.x-2,ty-12,15,24,3); ctx.fill(); ctx.fillStyle='#a85a24'; ctx.fillRect(t.x-20,ty-6,15,3); ctx.fillRect(t.x-2,ty-6,15,3); ctx.fillStyle='#3a2d18'; roundRect(t.x+16,ty-8,9,20,3); ctx.fill(); }
+    var pulse = 0.7+Math.sin(G.time*5+t.x)*0.3;
+    ctx.fillStyle='rgba(255,90,60,'+pulse+')'; ctx.font='bold 19px "Courier New",monospace'; ctx.textAlign='center';
+    ctx.fillText('★',t.x,ty-30);
+    ctx.fillStyle='#ffe9a8'; ctx.font='bold 11px "Courier New",monospace';
+    ctx.fillText('TARGET — '+t.name,t.x,ty-40);
+  });
+  /* flak telegraphs: the marked ring shrinks as the fuse burns — be somewhere else */
+  P.flaks.forEach(function(f){
+    var fy=planeSY(f.d); if(fy<-60||fy>viewH+60) return;
+    if(!f.burst){
+      var rr = 30+ (f.t/0.95)*18;
+      ctx.strokeStyle='rgba(255,214,90,'+(0.55+0.4*Math.sin(G.time*18))+')'; ctx.lineWidth=2.6;
+      ctx.beginPath(); ctx.arc(f.x,fy,rr,0,6.29); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(f.x-rr-6,fy); ctx.lineTo(f.x-rr+6,fy); ctx.moveTo(f.x+rr-6,fy); ctx.lineTo(f.x+rr+6,fy); ctx.moveTo(f.x,fy-rr-6); ctx.lineTo(f.x,fy-rr+6); ctx.moveTo(f.x,fy+rr-6); ctx.lineTo(f.x,fy+rr+6); ctx.stroke();
+      ctx.fillStyle='#ffd23c'; ctx.font='bold 13px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('FLAK',f.x,fy-rr-8);
+    }
+  });
+  /* falling bombs: the ring waits on the ground point, the bomb shrinks toward it */
+  P.bombsAway.forEach(function(bm){
+    var ty=planeSY(bm.d); if(ty<-60||ty>viewH+60) return;
+    var k = 1 - Math.max(0,bm.t)/0.5; /* 0 at release → 1 at impact */
+    ctx.strokeStyle='rgba(255,233,168,.8)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(bm.x,ty,16-k*5,0,6.29); ctx.stroke();
+    var by = psy + (ty-psy)*k, bs = 1.5-k*0.8;
+    ctx.save(); ctx.translate(bm.x,by); ctx.scale(bs,bs);
+    ctx.fillStyle='#2c2c26'; roundRect(-4,-9,8,15,3); ctx.fill();
+    ctx.fillStyle='#7a4a1a'; ctx.fillRect(-6,4,12,3.4);
+    ctx.restore();
+  });
+  /* enemy aircraft — head-on, noses south */
+  P.eplanes.forEach(function(e){ var ey=planeSY(e.d); if(ey<-60||ey>viewH+60) return; drawBiplane(e.x,ey,'#4a3a30','#5e4632',true,G.time+e.weave); });
+  /* bullets */
+  P.bullets.forEach(function(b){ var by=planeSY(b.d); ctx.fillStyle='#ff8c2e'; ctx.beginPath(); ctx.arc(b.x,by,2.5,0,6.29); ctx.fill(); ctx.fillStyle='#ffd9a8'; ctx.beginPath(); ctx.arc(b.x,by,1.2,0,6.29); ctx.fill(); });
+  P.ebullets.forEach(function(b){ var by=planeSY(b.d); ctx.fillStyle='#ffe98a'; ctx.beginPath(); ctx.arc(b.x,by,3,0,6.29); ctx.fill(); });
+  /* bursts and booms in strip space */
+  P.parts.forEach(function(p){
+    var py=planeSY(p.d); if(py<-90||py>viewH+90) return;
+    if(p.type==='boom'){ var k2=p.t/(p.life||0.5); ctx.globalAlpha=1-k2; ctx.fillStyle='#e06a1e'; ctx.beginPath(); ctx.arc(p.x,py,6+(p.max||46)*k2*0.7,0,6.29); ctx.fill(); ctx.fillStyle='#ffd23c'; ctx.beginPath(); ctx.arc(p.x,py,4+(p.max||46)*k2*0.38,0,6.29); ctx.fill(); ctx.globalAlpha=1; }
+    else if(p.type==='smoke2'){ ctx.fillStyle='rgba(30,28,24,'+(0.30*(1-p.t/(p.life||0.9)))+')'; ctx.beginPath(); ctx.arc(p.x,py-p.t*22,7+p.t*9,0,6.29); ctx.fill(); }
+    else if(p.type==='muzzle'){ ctx.fillStyle='#ffd9a8'; ctx.beginPath(); ctx.arc(p.x,py,3.4,0,6.29); ctx.fill(); }
+  });
+  /* the player's biplane — with the player-only under-ring, so he is findable at a glance */
+  var blink = G.invuln>0 && Math.floor(G.time*8)%2===0;
+  ctx.strokeStyle='rgba(255,255,255,.6)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(P.x,psy,27,0,6.29); ctx.stroke();
+  if(!blink) drawBiplane(P.x,psy,'#77873f','#5c6c2e',false,G.time);
+  else { ctx.globalAlpha=0.45; drawBiplane(P.x,psy,'#77873f','#5c6c2e',false,G.time); ctx.globalAlpha=1; }
+  /* floats in strip space */
+  ctx.font='bold 14px "Courier New",monospace'; ctx.textAlign='center';
+  P.floats.forEach(function(f){
+    var fy=planeSY(f.d)-f.t*30;
+    ctx.globalAlpha=Math.max(0,1-f.t/1.15);
+    ctx.fillStyle='#ffe9a8'; ctx.fillText(f.txt,f.x,fy);
+    ctx.globalAlpha=1;
+  });
+  /* strip progress: a thin rail at the screen's foot — take-off to the landing strip */
+  ctx.fillStyle='rgba(13,11,7,.65)'; ctx.fillRect(20,viewH-16,VIEW_W-40,7);
+  ctx.fillStyle='#e0a33a'; ctx.fillRect(21,viewH-15,(VIEW_W-42)*Math.min(1,P.dist/PLANE_LEN),5);
+  ctx.fillStyle='#ffe9a8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='left'; ctx.fillText('TAKE-OFF',20,viewH-22);
+  ctx.textAlign='right'; ctx.fillText('LANDING STRIP',VIEW_W-20,viewH-22);
+}
+function drawTank(x,y,w,h){
+  ctx.fillStyle='#4c4f42'; roundRect(x,y,w,h,10); ctx.fill();
+  ctx.fillStyle='#3c3f34'; roundRect(x+22,y+10,w-44,h-20,8); ctx.fill();
+  ctx.fillStyle='#31332b'; ctx.beginPath(); ctx.arc(x+w/2,y+h/2,17,0,6.29); ctx.fill();
+  ctx.strokeStyle='#2a2c24'; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(x+w/2,y+h/2); ctx.lineTo(x+w/2+6,y-20); ctx.stroke();
+  ctx.fillStyle='rgba(0,0,0,.3)'; ctx.fillRect(x,y,8,h); ctx.fillRect(x+w-8,y,8,h);
+  ctx.fillStyle='#8a4a2a'; ctx.beginPath(); ctx.arc(x+18,y+12,6,0,6.29); ctx.fill();
+}
+function shadeCol(hex,amt){
+  var n=parseInt(hex.slice(1),16); var r=Math.max(0,Math.min(255,(n>>16)+amt)), g=Math.max(0,Math.min(255,((n>>8)&255)+amt)), b=Math.max(0,Math.min(255,(n&255)+amt));
+  return 'rgb('+r+','+g+','+b+')';
+}
+function drawBoss(){
+  var b=boss; if(!b) return;
+  function nameBar(w,dy){
+    ctx.fillStyle='#ffe9a8'; ctx.font='bold 14px "Courier New",monospace'; ctx.textAlign='center';
+    ctx.fillText('☠ '+b.name+' ☠',b.x,b.y+dy-6);
+    ctx.fillStyle='#000'; ctx.fillRect(b.x-w/2,b.y+dy,w,8);
+    ctx.fillStyle='#c33a2e'; ctx.fillRect(b.x-w/2+1,b.y+dy+1,(w-2)*Math.max(0,b.hp/b.max),6);
+  }
+  function flash(r,dy){ if(b.flashT>0){ ctx.globalAlpha=Math.min(1,b.flashT/0.08)*0.8; ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(b.x,b.y+(dy||0),r,0,6.29); ctx.fill(); ctx.globalAlpha=1; } }
+  if(b.kind==='brute'){
+    if(SPR.frames['brute-0']){ /* ART SLICE: Big Bruno in generated bitmap frames — richer because he is bigger (92px) */
+      if(b.chargeTele>0){ ctx.strokeStyle='rgba(255,60,40,'+(0.55+Math.sin(G.time*22)*0.35)+')'; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(b.x,b.y,54+Math.sin(G.time*22)*5,0,6.29); ctx.stroke(); }
+      var bMoved = Math.abs(b.x-(b._px===undefined?b.x:b._px))>0.05 || Math.abs(b.y-(b._py===undefined?b.y:b._py))>0.05;
+      b._px=b.x; b._py=b.y;
+      var bFrame = (b.charging||b.chargeTele>0) ? 3 : (bMoved ? (Math.floor(G.time*7)%2?1:2) : 0);
+      drawBitmapSoldier('brute',bFrame,b.x,b.y,Math.cos(b.faceA)<0,b.flashT>0,92,faceSector(Math.cos(b.faceA),Math.sin(b.faceA)));
+      nameBar(96,-64);
+      return;
+    }
+    if(b.chargeTele>0){ ctx.strokeStyle='rgba(255,60,40,'+(0.55+Math.sin(G.time*22)*0.35)+')'; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(b.x,b.y,54+Math.sin(G.time*22)*5,0,6.29); ctx.stroke(); }
+    ctx.save(); ctx.translate(b.x,b.y); ctx.scale(2.2,2.2);
+    ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0,14,14,5,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#33302a'; ctx.fillRect(-8,6,6,10); ctx.fillRect(2,6,6,10);
+    ctx.fillStyle='#0c0a08'; ctx.fillRect(-8,13,6,3); ctx.fillRect(2,13,6,3);
+    ctx.fillStyle='#5a4632'; roundRect(-12,-7,24,18,4); ctx.fill();
+    ctx.strokeStyle='#000'; ctx.lineWidth=1.2; roundRect(-12,-7,24,18,4); ctx.stroke();
+    ctx.fillStyle='#c33a2e'; ctx.fillRect(7,-7,5,18); /* red assault sash */
+    ctx.fillStyle='#8a6d1f'; ctx.fillRect(-12,3,24,3); /* belt */
+    /* ART REBUILD brute detail: bandolier of shells across the chest, torn left sleeve,
+       scar through the jaw shade — a veteran bruiser, visibly a step above the regulars */
+    ctx.fillStyle='#c9a44e'; for(var sh1=-8;sh1<9;sh1+=4){ ctx.fillRect(sh1,-4+Math.abs(sh1)*0.32,2.4,3.4); }
+    ctx.fillStyle='#e8c39a'; ctx.fillRect(-12,-6,5,6); /* torn sleeve shows the arm */
+    ctx.strokeStyle='rgba(120,40,25,.8)'; ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(3.4,-8.6); ctx.lineTo(5,-5.8); ctx.stroke(); /* scar */
+    ctx.fillStyle='#e8c39a'; ctx.beginPath(); ctx.arc(0,-12,7.4,0,6.29); ctx.fill();
+    ctx.strokeStyle='#0a0a0a'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(0,-12,7.4,0,6.29); ctx.stroke();
+    ctx.fillStyle='#3f423c'; ctx.beginPath(); ctx.arc(0,-13,9,3.14,0); ctx.fill(); ctx.fillRect(-9,-13,18,3.4);
+    ctx.strokeStyle='#14100a'; ctx.lineWidth=3.4; ctx.beginPath(); ctx.moveTo(7,0); ctx.lineTo(7+Math.cos(b.faceA)*17,Math.sin(b.faceA)*17); ctx.stroke(); /* his scattergun */
+    if(b.charging){ ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(7+Math.cos(b.faceA)*17,Math.sin(b.faceA)*17); ctx.lineTo(7+Math.cos(b.faceA)*28,Math.sin(b.faceA)*28); ctx.stroke(); }
+    ctx.restore();
+    flash(30,-4); nameBar(96,-62);
+  }
+  else if(b.kind==='car'){
+    if(b.chargeTele>0){ /* ram telegraph: a warning lane from the car toward the player */
+      ctx.strokeStyle='rgba(255,60,40,'+(0.4+Math.sin(G.time*22)*0.3)+')'; ctx.lineWidth=26;
+      ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(G.px,G.py); ctx.stroke();
+      ctx.fillStyle='#ff5a3c'; ctx.font='bold 22px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('!',b.x,b.y-52);
+    }
+    ctx.fillStyle='rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(b.x,b.y+16,64,16,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#2c3136'; roundRect(b.x-58,b.y-26,116,52,10); ctx.fill();
+    ctx.strokeStyle='#0a0a0a'; ctx.lineWidth=3; roundRect(b.x-58,b.y-26,116,52,10); ctx.stroke();
+    ctx.fillStyle='#8a6d1f'; ctx.fillRect(b.x-58,b.y-26,116,10); /* ochre band, train family */
+    ctx.fillStyle='#3a3f45'; roundRect(b.x-20,b.y-16,44,32,6); ctx.fill(); /* turret housing */
+    var ca=Math.atan2(G.py-b.y,G.px-b.x);
+    ctx.strokeStyle='#14181c'; ctx.lineWidth=8; ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(b.x+Math.cos(ca)*46,b.y+Math.sin(ca)*46); ctx.stroke();
+    ctx.fillStyle='#596068'; ctx.beginPath(); ctx.arc(b.x,b.y,15,0,6.29); ctx.fill();
+    ctx.fillStyle='#0d0f11';
+    [-44,-16,16,44].forEach(function(wx){ ctx.beginPath(); ctx.arc(b.x+wx,b.y+28,11,0,6.29); ctx.fill(); ctx.beginPath(); ctx.arc(b.x+wx,b.y-28,11,0,6.29); ctx.fill(); });
+    ctx.fillStyle='#ffe9a8'; ctx.beginPath(); ctx.arc(b.x+(b.vx>0?54:-54),b.y-8,4,0,6.29); ctx.fill(); /* headlamp */
+    /* ART REBUILD car detail: plate rivets, mud flung up the hull, exhaust puffs */
+    ctx.fillStyle='rgba(200,210,215,.75)'; for(var rv2=-48;rv2<52;rv2+=16){ ctx.fillRect(b.x+rv2,b.y+16,2,2); ctx.fillRect(b.x+rv2,b.y-20,2,2); }
+    ctx.fillStyle='rgba(52,40,16,.55)'; ctx.fillRect(b.x-50,b.y+14,26,7); ctx.fillRect(b.x+22,b.y+15,30,6);
+    if(Math.sin(G.time*7+b.x)>0.3){ ctx.fillStyle='rgba(60,56,50,.4)'; ctx.beginPath(); ctx.ellipse(b.x-(b.vx>0?62:-62),b.y-16,7,4.4,0,0,6.29); ctx.fill(); }
+    flash(40,0); nameBar(120,-48);
+  }
+  else if(b.kind==='flamerboss'){
+    var tankX=b.x-Math.cos(b.faceA)*27, tankY=b.y-Math.sin(b.faceA)*27;
+    if(b.tele>0) drawFlameTelegraph(b.x,b.y,b.faceA,168,0.52);
+    if(b.flameT>0){ /* glow wash under the particle jet — light on the ground, not a flat cone */
+      var fg=ctx.createRadialGradient(b.x,b.y,10,b.x,b.y,190);
+      fg.addColorStop(0,'rgba(255,170,60,.34)'); fg.addColorStop(0.55,'rgba(255,110,30,.16)'); fg.addColorStop(1,'rgba(255,80,20,0)');
+      ctx.fillStyle=fg; ctx.beginPath(); ctx.arc(b.x,b.y,190,0,6.29); ctx.fill();
+    }
+    if(SPR.frames['torch-0']){ /* SLICE V2 — THE TORCH in his generated bitmap set: hood and
+       armoured mask with twin lenses, the riveted fuel tank with hazard stripes and gauge
+       on his back, the feed hose to the lance, pilot flame lit on the firing frame. The
+       flame cone above is the game's own; the tank in the art sits where the weak-point
+       geometry expects it (behind him, opposite his facing). */
+      var tMoved = Math.abs(b.x-(b._px===undefined?b.x:b._px))>0.05 || Math.abs(b.y-(b._py===undefined?b.y:b._py))>0.05;
+      b._px=b.x; b._py=b.y;
+      var tFrame = (b.flameT>0||b.tele>0) ? 3 : (tMoved ? (Math.floor(G.time*6)%2?1:2) : 0);
+      drawBitmapSoldier('torch',tFrame,b.x,b.y,Math.cos(b.faceA)<0,b.flashT>0,104,faceSector(Math.cos(b.faceA),Math.sin(b.faceA)));
+      if(Math.sin(G.time*6)>0.55){ ctx.fillStyle='#ffe9a8'; ctx.font='bold 11px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('FUEL',tankX,tankY-20); }
+      nameBar(96,-66);
+    } else {
+    ctx.save(); ctx.translate(b.x,b.y); ctx.scale(2.2,2.2);
+    ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0,14,14,5,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#2e2118'; ctx.fillRect(-8,6,6,10); ctx.fillRect(2,6,6,10);
+    ctx.fillStyle='#7a3a1a'; roundRect(-12,-7,24,18,4); ctx.fill(); /* asbestos suit, rust orange */
+    ctx.strokeStyle='#000'; ctx.lineWidth=1.2; roundRect(-12,-7,24,18,4); ctx.stroke();
+    ctx.fillStyle='#3a3f3a'; ctx.beginPath(); ctx.arc(0,-12,7.4,0,6.29); ctx.fill(); /* hood + mask */
+    ctx.fillStyle='#9fd8e8'; ctx.fillRect(-5,-13,4,3); ctx.fillRect(2,-13,4,3); /* mask lenses */
+    ctx.strokeStyle='#14100a'; ctx.lineWidth=3.4; ctx.beginPath(); ctx.moveTo(7,0); ctx.lineTo(7+Math.cos(b.faceA)*18,Math.sin(b.faceA)*18); ctx.stroke(); /* flame lance */
+    ctx.restore();
+    /* THE FUEL TANK — his weak point, drawn proud on his back: riveted bands, hazard
+       stripes and a pressure gauge, so the weak point reads before the label does */
+    ctx.fillStyle='#8a2f24'; ctx.beginPath(); ctx.arc(tankX,tankY,13,0,6.29); ctx.fill();
+    ctx.strokeStyle='#2c0f0a'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(tankX,tankY,13,0,6.29); ctx.stroke();
+    ctx.strokeStyle='#3a3f45'; ctx.lineWidth=2.4; ctx.beginPath(); ctx.arc(tankX,tankY,9.5,0,6.29); ctx.stroke();
+    ctx.fillStyle='#e0a33a'; ctx.fillRect(tankX-9,tankY-2.4,18,2); ctx.fillStyle='#22201a'; ctx.fillRect(tankX-5,tankY-2.4,3,2); ctx.fillRect(tankX+2,tankY-2.4,3,2); /* hazard band */
+    ctx.fillStyle='#e8e4da'; ctx.beginPath(); ctx.arc(tankX,tankY-6.5,3,0,6.29); ctx.fill(); ctx.fillStyle='#c33a2e'; ctx.fillRect(tankX-0.5,tankY-8.6,1,2.4); /* gauge */
+    ctx.fillStyle='#ffb028'; ctx.beginPath(); ctx.arc(tankX,tankY,5,0,6.29); ctx.fill();
+    ctx.strokeStyle='rgba(20,16,10,.8)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(tankX,tankY); ctx.quadraticCurveTo(b.x+Math.cos(b.faceA)*10,b.y+Math.sin(b.faceA)*10+8,b.x,b.y); ctx.stroke(); /* feed hose */
+    if(Math.sin(G.time*6)>0.55){ ctx.fillStyle='#ffe9a8'; ctx.font='bold 11px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('FUEL',tankX,tankY-18); }
+    flash(30,-4); nameBar(96,-62);
+    }
+  }
+  else if(b.kind==='sniperboss'){
+    if(b.aimT>0 && b.moveT<=0){ ctx.strokeStyle='rgba(255,60,40,'+(0.35+Math.sin(G.time*26)*0.25)+')'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(G.px,G.py); ctx.stroke(); ctx.fillStyle='#ff5a3c'; ctx.beginPath(); ctx.arc(b.x+10,b.y-8,3,0,6.29); ctx.fill(); }
+    drawSoldier(b.x,b.y,'#5a4632','#2e2113',Math.cos(b.faceA),Math.sin(b.faceA),b.moveT>0?Math.sin(G.time*15)*1.5:0,false,'sniper',(b.aimT>0),b.flashT>0,80);
+    flash(16,-2); nameBar(84,-40);
+  }
+  else if(b.kind==='hunter'){
+    drawSoldier(b.x,b.y,'#42582f','#c9a44e',Math.cos(b.faceA),Math.sin(b.faceA),Math.sin(G.time*13)*1.5,false,'officer',true,b.flashT>0,80);
+    ctx.fillStyle='#c9a44e'; ctx.fillRect(b.x-7,b.y-21,14,3); /* his officer's cap band */
+    flash(16,-2); nameBar(84,-42);
+  }
+  else if(b.kind==='gunboat'){
+    ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(b.x,b.y+16,72,14,0,0,6.29); ctx.fill();
+    ctx.strokeStyle='rgba(230,240,245,.35)'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(b.x-70,b.y+14); ctx.lineTo(b.x+70,b.y+14); ctx.stroke(); /* wake */
+    ctx.fillStyle='#2c3136'; roundRect(b.x-62,b.y-22,124,44,8); ctx.fill();
+    ctx.strokeStyle='#0a0a0a'; ctx.lineWidth=3; roundRect(b.x-62,b.y-22,124,44,8); ctx.stroke();
+    ctx.fillStyle='#8a6d1f'; ctx.fillRect(b.x-62,b.y-22,124,9);
+    ctx.fillStyle='#3a3f45'; ctx.fillRect(b.x-14,b.y-30,30,16); /* wheelhouse */
+    ctx.fillStyle='#ffe9a8'; ctx.fillRect(b.x-6,b.y-27,14,7);
+    var ga=Math.atan2(G.py-b.y,G.px-b.x);
+    ctx.strokeStyle='#14181c'; ctx.lineWidth=9; ctx.beginPath(); ctx.moveTo(b.x+26,b.y); ctx.lineTo(b.x+26+Math.cos(ga)*48,b.y+Math.sin(ga)*48); ctx.stroke();
+    ctx.fillStyle='#596068'; ctx.beginPath(); ctx.arc(b.x+26,b.y,16,0,6.29); ctx.fill();
+    ctx.fillStyle='#0d0f11'; ctx.fillRect(b.x-44,b.y-38,10,18); /* funnel */
+    /* ART REBUILD gunboat detail: ensign, crew silhouettes at the rail, rivet lines,
+       foam at the bow — a vessel, not a barge block */
+    ctx.strokeStyle='#2c2113'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(b.x-52,b.y-22); ctx.lineTo(b.x-52,b.y-40); ctx.stroke();
+    ctx.fillStyle='#8a2f24'; ctx.fillRect(b.x-52,b.y-40,13,8); ctx.fillStyle='#e8e4da'; ctx.fillRect(b.x-52,b.y-40,4.4,8);
+    ctx.fillStyle='#22251f'; ctx.beginPath(); ctx.arc(b.x-24,b.y-24,4.6,3.14,0); ctx.fill(); ctx.beginPath(); ctx.arc(b.x+44,b.y-24,4.6,3.14,0); ctx.fill(); /* crew helmets */
+    ctx.fillStyle='rgba(200,210,215,.8)'; for(var rv=-50;rv<56;rv+=14){ ctx.fillRect(b.x+rv,b.y+8,2,2); } /* rivets */
+    ctx.strokeStyle='rgba(235,245,248,.5)'; ctx.lineWidth=2.4; ctx.beginPath(); ctx.moveTo(b.x-66,b.y+10); ctx.quadraticCurveTo(b.x-76,b.y,b.x-64,b.y-12); ctx.stroke(); /* bow foam */
+    flash(44,0); nameBar(130,-52);
+  }
+  else if(b.kind==='lobber'){
+    drawSoldier(b.x,b.y,'#5c6631','#39432f',Math.cos(b.faceA),Math.sin(b.faceA),Math.sin(G.time*9)*1.1,false,'thrower',true,b.flashT>0,84);
+    ctx.strokeStyle='#2e2e2a'; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(b.x-8,b.y+6); ctx.lineTo(b.x-14,b.y-16); ctx.stroke(); /* his mortar */
+    ctx.fillStyle='rgba(168,190,60,.5)'; ctx.beginPath(); ctx.arc(b.x,b.y-12,9,0,6.29); ctx.fill(); /* gas-mask canister tint */
+    flash(16,-2); nameBar(88,-42);
+  }
+}
+function drawSoldier(x,y,uniform,trim,ax,ay,legSwing,isPlayer,variant,firingFlag,flashFlag,drawH){
+  /* ART SLICE: bitmap path for the slice sets (player / co-op P2 / rifleman / POW).
+     Frame logic: fire frame while firing, run cycle from the existing legSwing phase,
+     idle otherwise; the hit state draws the pre-rendered white silhouette of the same
+     frame. Any set without bitmap art falls through to the canvas drawing below. */
+  var fsec = faceSector(ax||0, (ay===undefined||ay===null)?1:ay); /* this figure's 8-way facing sector, from the caller's facing vector */
+  var bset = isPlayer ? 'player' : (variant==='squad' ? 'player' : (uniform==='#527a45' ? 'player2' :
+    (variant==='inf'||variant==='pow'||variant==='charger'||variant==='officer'||variant==='sniper'||
+     variant==='scout'||variant==='thrower'||variant==='flamer' ? variant : null)));
+  if(bset && SPR.frames[bset+'-0']){
+    var bMoving = Math.abs(legSwing||0)>0.15, bFrame = 0;
+    if(bset==='pow'){ bFrame = Math.abs(Math.floor(G.time*(bMoving?9:1.6)+x*0.05))%4; }
+    else if(bset==='flamer'){ bFrame = firingFlag ? 3 : (bMoving ? (legSwing>0?1:2) : 0); }
+    else if(firingFlag) bFrame = 4;
+    else if(bMoving) bFrame = legSwing>0.55 ? 1 : (legSwing<-0.55 ? 3 : 2);
+    if(drawBitmapSoldier(bset,bFrame,x,y,false,!!flashFlag,drawH||64,fsec)) return;
+  }
+  /* ART REBUILD SPRITE — ~64px tall on screen, drawn to the EXISTING gameplay footprint
+     (SPRITE_S and every collision radius are unchanged; drawing stays decoupled from
+     gameplay). One consistent painterly kit language with the title art and the ground:
+     layered light/mid/shadow per part, full marching kit, and a per-type silhouette so
+     every enemy reads at a glance — variant: inf / charger / officer / flamer / sniper /
+     scout / thrower / pow. Full walk cycle: legs stride, arms counter-swing, torso bobs. */
+  var moving = Math.abs(legSwing)>0.15;
+  var bob = moving ? Math.abs(Math.sin((legSwing||0)*1.0))*1.1 : Math.sin(G.time*2.2+x*0.05)*0.45; /* run bounce / idle breathing */
+  var lean = moving ? legSwing*0.35 : 0;
+  var dark = shadeCol(uniform,-42), darker = shadeCol(uniform,-78), light = shadeCol(uniform,34), lite2 = shadeCol(uniform,58);
+  var trimD = shadeCol(trim,-30);
+  ctx.save(); ctx.translate(x,y-bob); ctx.scale(SPRITE_S,SPRITE_S); ctx.rotate(lean*0.03);
+  /* 8-way facing on the canvas figure: west half mirrors, north half shows his BACK
+     (no face, pack over the chest — drawn at the end of this function) */
+  var backView = (fsec===5||fsec===6||fsec===7);
+  if(fsec===3||fsec===4||fsec===5) ctx.scale(-1,1);
+  else if(fsec===1||fsec===7) ctx.rotate(sectorVec(fsec).x*sectorVec(fsec).y*0.05); /* a touch of diagonal lean */
+  /* ground shadow — soft, offset, scales the bigger sprite */
+  ctx.fillStyle='rgba(0,0,0,.38)'; ctx.beginPath(); ctx.ellipse(1,15.5,14.5,5.5,0,0,6.29); ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(1,15.5,19,7.5,0,0,6.29); ctx.fill();
+  var ls = legSwing||0;
+  var lOff = ls*1.9, rOff = -ls*1.9;
+  var lLift = moving ? Math.max(0,ls)*1.6 : 0, rLift = moving ? Math.max(0,-ls)*1.6 : 0;
+  /* ---- legs: trousers + puttee wraps + boots, striding ---- */
+  /* left leg */
+  ctx.fillStyle='#453f2e'; ctx.fillRect(-9+lOff,5-lLift,7.5,10);
+  ctx.fillStyle='#5a5340'; ctx.fillRect(-9+lOff,5-lLift,2.5,10); /* front light */
+  ctx.fillStyle='rgba(0,0,0,.30)'; ctx.fillRect(-3.5+lOff,5-lLift,2,10); /* inner shadow */
+  ctx.fillStyle='#6b6248'; ctx.fillRect(-9+lOff,10-lLift,7.5,1.4); ctx.fillRect(-9+lOff,12.4-lLift,7.5,1.4); /* puttee wraps */
+  ctx.fillStyle='#171310'; ctx.fillRect(-9.5+lOff,14-lLift,8.5,3.4); ctx.fillStyle='#3a332a'; ctx.fillRect(-9.5+lOff,14-lLift,8.5,1.2); /* boot + toe shine */
+  /* right leg */
+  ctx.fillStyle='#3a3527'; ctx.fillRect(1.5+rOff,5-rLift,7.5,10);
+  ctx.fillStyle='#4f4836'; ctx.fillRect(1.5+rOff,5-rLift,2.2,10);
+  ctx.fillStyle='rgba(0,0,0,.34)'; ctx.fillRect(6.8+rOff,5-rLift,2.2,10);
+  ctx.fillStyle='#5c5540'; ctx.fillRect(1.5+rOff,10-rLift,7.5,1.4); ctx.fillRect(1.5+rOff,12.4-rLift,7.5,1.4);
+  ctx.fillStyle='#100e0b'; ctx.fillRect(1+rOff,14-rLift,8.5,3.4); ctx.fillStyle='#332c22'; ctx.fillRect(1+rOff,14-rLift,8.5,1.2);
+  /* battlefield mud spattered up the legs — the same churned earth as the ground pass,
+     seeded per-soldier so it sits still on the figure while he runs */
+  var mseed = Math.floor(x*0.37+y*0.91);
+  ctx.fillStyle='rgba(32,23,10,.5)';
+  for(var mi=0;mi<7;mi++){ var mh=hash(mseed+mi*3.1,mi*7.7); ctx.fillRect(-9+mh*17,8+hash(mi,mseed)*7,1.5+mh*1.4,1.3); }
+  ctx.fillStyle='rgba(32,23,10,.34)';
+  for(var mj=0;mj<4;mj++){ var mh2=hash(mj*5.3,mseed+mj); ctx.fillRect(-8+mh2*15,4+hash(mseed,mj)*3,1.2,1.1); }
+  /* ---- backpack (behind torso, peeks at shoulders/sides) ---- */
+  ctx.fillStyle=dark; roundRect(-11.5,-8,23,13,3); ctx.fill();
+  ctx.fillStyle=darker; ctx.fillRect(-11.5,-2,23,3);
+  ctx.fillStyle=light; ctx.fillRect(-11.5,-8,23,2.2); /* top light on pack */
+  ctx.fillStyle='#2c2820'; ctx.fillRect(-4,-8,8,4); /* bedroll */
+  ctx.fillStyle='#57503e'; ctx.fillRect(-4,-8,8,1.4);
+  ctx.fillStyle='rgba(0,0,0,.30)'; ctx.fillRect(-4,-4.6,8,1); /* bedroll shadow line */
+  ctx.strokeStyle='#3a3122'; ctx.lineWidth=1.1; ctx.beginPath(); ctx.moveTo(-12.6,-1); ctx.lineTo(-14.6,7); ctx.stroke(); /* entrenching-tool handle at the left hip */
+  ctx.fillStyle='#6e7276'; ctx.fillRect(-15.6,6.4,2.2,3); /* its steel head */
+  /* ---- torso: three-tone shaded tunic ---- */
+  ctx.fillStyle=uniform; roundRect(-11,-7,22,15,4); ctx.fill();
+  ctx.fillStyle=light; roundRect(-11,-7,8,15,4); ctx.fill(); ctx.fillStyle=uniform; ctx.fillRect(-5,-7,3,15); /* blend */
+  ctx.fillStyle='rgba(0,0,0,.26)'; roundRect(4,-7,7,15,4); ctx.fill(); /* shadow side */
+  ctx.fillStyle=lite2; ctx.fillRect(-9.5,-6,3,11); /* hard rim light */
+  ctx.fillStyle='rgba(255,224,160,.09)'; roundRect(-11,-7,22,6,4); ctx.fill(); /* dawn wash across the shoulders — the title art's light */
+  /* soft light falloff across the whole tunic — dawn from the upper left, shade pooling
+     low right, the title painting's modelling carried onto the sprite */
+  var tgrad=ctx.createLinearGradient(-11,-7,11,9);
+  tgrad.addColorStop(0,'rgba(255,240,200,.13)'); tgrad.addColorStop(0.55,'rgba(255,240,200,0)'); tgrad.addColorStop(1,'rgba(10,8,4,.16)');
+  ctx.fillStyle=tgrad; roundRect(-11,-7,22,15,4); ctx.fill();
+  ctx.strokeStyle='#0a0906'; ctx.lineWidth=1.1; roundRect(-11,-7,22,15,4); ctx.stroke();
+  /* collar + buttons + chest fold shading */
+  ctx.fillStyle=darker; ctx.fillRect(-4,-7,8,2.6);
+  ctx.fillStyle='rgba(255,255,255,.16)'; ctx.fillRect(-7,-3.5,13,1.2);
+  ctx.fillStyle='rgba(0,0,0,.20)'; ctx.fillRect(-7,0.5,13,1.2); ctx.fillRect(-2,-7,1.4,11);
+  ctx.fillStyle='#e8dcc0'; ctx.fillRect(-0.7,-3.4,1.4,1.4); ctx.fillRect(-0.7,-0.6,1.4,1.4); ctx.fillRect(-0.7,2.2,1.4,1.4); /* buttons */
+  /* webbing: cross straps + belt + brass buckle */
+  ctx.strokeStyle='#211d14'; ctx.lineWidth=2.6; ctx.beginPath(); ctx.moveTo(-9,-6); ctx.lineTo(6,6); ctx.moveTo(9,-6); ctx.lineTo(-6,6); ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.13)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(-9,-6.8); ctx.lineTo(6,5.2); ctx.stroke();
+  ctx.fillStyle=trim; ctx.fillRect(-11,4.6,22,3.6);
+  ctx.fillStyle=trimD; ctx.fillRect(-11,7.2,22,1);
+  ctx.fillStyle='#c9a44e'; ctx.fillRect(-2.2,4.9,4.4,3); ctx.fillStyle='#8a6d1f'; ctx.fillRect(-1.2,5.7,2.4,1.4); /* buckle */
+  /* belt pouches + canteen + grenade */
+  ctx.fillStyle='#2e2a1e'; roundRect(-10.5,8,6,4.6,1); ctx.fill(); roundRect(4.5,8,6,4.6,1); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.14)'; ctx.fillRect(-10.5,8,6,1.4); ctx.fillRect(4.5,8,6,1.4);
+  ctx.fillStyle='#5f7050'; ctx.beginPath(); ctx.arc(9.8,1.5,2.6,0,6.29); ctx.fill(); ctx.fillStyle='#39432f'; ctx.fillRect(8.6,-2.4,2.4,1.6); /* canteen */
+  ctx.fillStyle='#22271c'; ctx.beginPath(); ctx.arc(-9.8,0.5,2.2,0,6.29); ctx.fill(); ctx.fillStyle='#6e7276'; ctx.fillRect(-10.6,-3,1.6,2); /* grenade */
+  /* ---- arms: sleeves counter-swing with the legs, hands at the rifle ---- */
+  var aL = -ls*1.5, aR = ls*1.5;
+  ctx.fillStyle=dark; roundRect(-14.5,-5+aL*0.4,4.6,11,2); ctx.fill();
+  ctx.fillStyle=darker; roundRect(9.9,-5+aR*0.4,4.6,11,2); ctx.fill();
+  ctx.fillStyle=light; ctx.fillRect(-14.5,-5+aL*0.4,1.6,11);
+  ctx.fillStyle=darker; ctx.fillRect(-14.5,3.4+aL*0.4,4.6,1.6); ctx.fillRect(9.9,3.4+aR*0.4,4.6,1.6); /* sleeve cuffs */
+  ctx.fillStyle='#d9b48f'; ctx.beginPath(); ctx.arc(-12.2,6.8+aL*0.4,2.3,0,6.29); ctx.fill(); ctx.beginPath(); ctx.arc(12.2,6.8+aR*0.4,2.3,0,6.29); ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.22)'; ctx.beginPath(); ctx.arc(12.9,7.4+aR*0.4,1.6,0,6.29); ctx.fill();
+  /* ---- head: shaded face, jaw shadow, ears ---- */
+  ctx.fillStyle='#c99f74'; ctx.beginPath(); ctx.arc(0,-11.5,7.2,0,6.29); ctx.fill();
+  if(!backView){
+    ctx.fillStyle='#e6c298'; ctx.beginPath(); ctx.arc(-1.8,-13,4.6,0,6.29); ctx.fill(); /* face light */
+    ctx.fillStyle='rgba(120,70,30,.35)'; ctx.beginPath(); ctx.arc(2.8,-9.2,3.6,0,6.29); ctx.fill(); /* jaw shadow */
+  } else {
+    ctx.fillStyle='rgba(70,45,20,.55)'; ctx.beginPath(); ctx.arc(0,-10.8,6.6,0,6.29); ctx.fill(); /* hair at the nape — the back of the head */
+  }
+  ctx.fillStyle='#d9b48f'; ctx.fillRect(-7.4,-12.5,1.8,3); ctx.fillRect(5.6,-12.5,1.8,3); /* ears */
+  ctx.fillStyle='rgba(30,20,10,.20)'; ctx.beginPath(); ctx.ellipse(0,-14.6,6.6,2.6,0,0,6.29); ctx.fill(); /* helmet shadow cast across the brow */
+  if(!backView){
+    ctx.fillStyle='#241a12'; ctx.fillRect(-3.4,-11.2,1.7,1.7); ctx.fillRect(1.9,-11.2,1.7,1.7); /* eyes */
+    ctx.fillStyle='rgba(90,55,25,.5)'; ctx.fillRect(-1.2,-8.2,2.4,0.9); /* mouth line */
+  }
+  ctx.strokeStyle='#0a0906'; ctx.lineWidth=0.9; ctx.beginPath(); ctx.arc(0,-11.5,7.2,0,6.29); ctx.stroke();
+  ctx.strokeStyle='rgba(60,35,15,.55)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(0.8,-17.5); ctx.lineTo(0.8,-13); ctx.stroke(); /* chin strap */
+  if(isPlayer){ /* Brodie helmet: wide dished brim, domed crown, net scrim + highlight */
+    ctx.fillStyle='#57503a'; ctx.beginPath(); ctx.ellipse(0,-14.6,13.5,5,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#6e6446'; ctx.beginPath(); ctx.ellipse(-1,-15.2,11,4.2,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#7d7350'; ctx.beginPath(); ctx.arc(0,-15.6,7.4,3.14,0); ctx.fill(); ctx.fillRect(-7.4,-15.6,14.8,2.2);
+    ctx.fillStyle='#8f8560'; ctx.beginPath(); ctx.arc(-2,-17.8,4.2,3.14,0); ctx.fill();
+    ctx.strokeStyle='rgba(20,18,10,.5)'; ctx.lineWidth=0.8; ctx.beginPath(); ctx.moveTo(-6,-18); ctx.lineTo(-3,-14.8); ctx.moveTo(1,-19); ctx.lineTo(3,-15); ctx.moveTo(5,-17.5); ctx.lineTo(6,-14.6); ctx.stroke(); /* scrim net */
+    ctx.fillStyle='rgba(52,40,18,.45)'; ctx.fillRect(-6.5,-16.8,2.6,1.6); ctx.fillRect(2.5,-19,3,1.8); ctx.fillRect(6,-15.8,2.2,1.4); /* mud daubs on the dome, as painted */
+    ctx.fillStyle='#fffbe8'; ctx.fillRect(-5,-19.4,4,2); ctx.fillRect(-1,-18.6,2,1.4); /* hard highlight cluster */
+    ctx.strokeStyle='#14110a'; ctx.lineWidth=1; ctx.beginPath(); ctx.ellipse(0,-14.6,13.5,5,0,0,6.29); ctx.stroke();
+  } else if(variant==='pow'){ /* prisoner: bare head, hair parting — no helmet */
+    ctx.fillStyle='#4a3826'; ctx.beginPath(); ctx.arc(0,-13.4,7,3.14,0); ctx.fill(); ctx.fillRect(-7,-13.4,14,1.6);
+    ctx.strokeStyle='rgba(20,14,8,.6)'; ctx.lineWidth=0.8; ctx.beginPath(); ctx.moveTo(0,-20); ctx.lineTo(0.6,-14); ctx.stroke();
+  } else { /* Stahlhelm: deep skirt, shaded dome, rivets, highlight */
+    ctx.fillStyle='#3f423c'; ctx.beginPath(); ctx.arc(0,-12.8,9,3.14,0); ctx.fill(); ctx.fillRect(-9,-12.8,18,3.6);
+    ctx.fillStyle='#565a52'; ctx.beginPath(); ctx.arc(-1.5,-14.2,6.4,3.14,0); ctx.fill();
+    ctx.fillStyle='#6d7168'; ctx.beginPath(); ctx.arc(-3,-15.6,3.4,3.14,0); ctx.fill();
+    ctx.fillStyle='rgba(0,0,0,.28)'; ctx.fillRect(3.5,-16,5.5,6.8);
+    ctx.fillStyle='#22241f'; ctx.fillRect(-9,-9.8,18,1.3);
+    ctx.fillStyle='#c8ccd0'; ctx.fillRect(-6.5,-12,1.6,1.6); ctx.fillRect(5,-12,1.6,1.6); /* rivets */
+    ctx.fillStyle='#ffffff'; ctx.fillRect(-5,-17.6,3.4,1.8); /* hard highlight */
+    ctx.fillStyle='rgba(52,40,18,.4)'; ctx.fillRect(3.5,-17,2.6,1.6); ctx.fillRect(-7.5,-14.4,2.2,1.4); /* mud daubs — same battlefield dirt as the player */
+    ctx.strokeStyle='#101008'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(0,-12.8,9,3.14,0); ctx.stroke();
+  }
+  /* ---- ART REBUILD: per-type silhouette & kit (draw-only; same footprint) ---- */
+  if(variant==='officer'){ /* peaked cap over the helm line, gold epaulettes, pistol holster */
+    ctx.fillStyle='#191922'; ctx.beginPath(); ctx.ellipse(0,-16.5,8.6,3.6,0,0,6.29); ctx.fill();
+    ctx.fillStyle='#23232e'; ctx.beginPath(); ctx.arc(0,-17.5,6.8,3.14,0); ctx.fill(); ctx.fillRect(-6.8,-17.5,13.6,2);
+    ctx.fillStyle='#0c0c10'; ctx.fillRect(-8.6,-15.2,17.2,1.8); /* cap peak */
+    ctx.fillStyle='#c9a44e'; ctx.fillRect(-6.8,-18.6,13.6,1.3); ctx.fillRect(-11,-6.5,4.5,2.2); ctx.fillRect(6.5,-6.5,4.5,2.2); /* band + epaulettes */
+    ctx.fillStyle='#3a2c14'; roundRect(8.5,3,4.5,6,1); ctx.fill(); ctx.fillStyle='#c8ccd0'; ctx.fillRect(9.5,2,2.5,2.4); /* holster + pistol grip */
+    ctx.fillStyle='#e8dcc0'; ctx.fillRect(-1,-1,2,2); /* medal glint */
+  } else if(variant==='scout'){ /* soft field cap, light kit, binocular case — the fast man */
+    ctx.fillStyle='#5c6046'; ctx.beginPath(); ctx.arc(0,-15.5,7.6,3.14,0); ctx.fill(); ctx.fillRect(-7.6,-15.5,15.2,2.4);
+    ctx.fillStyle='#4a4d38'; ctx.fillRect(2,-13.8,8,1.8); /* cap peak, pushed right */
+    ctx.fillStyle='#2e2a1e'; roundRect(-3.5,-1,7,5,1); ctx.fill(); ctx.fillStyle='#9fd8e8'; ctx.fillRect(-2.4,-0.2,1.8,1.8); ctx.fillRect(0.8,-0.2,1.8,1.8); /* binocular lenses */
+  } else if(variant==='flamer'){ /* hood + armoured mask with twin lenses, thick apron, hose */
+    ctx.fillStyle='#5e3a22'; ctx.beginPath(); ctx.arc(0,-13.5,8.8,0,6.29); ctx.fill();
+    ctx.fillStyle='#3a3f3a'; ctx.beginPath(); ctx.arc(0,-12.5,6.6,0,6.29); ctx.fill();
+    ctx.fillStyle='#9fd8e8'; ctx.fillRect(-4.8,-14,3.6,2.6); ctx.fillRect(1.4,-14,3.6,2.6);
+    ctx.fillStyle='#22271c'; ctx.fillRect(-1,-10.5,2,3.4); /* mask filter */
+    ctx.fillStyle='rgba(40,26,14,.55)'; roundRect(-10,-2,20,10,3); ctx.fill(); /* scorched apron */
+    ctx.strokeStyle='#1c1712'; ctx.lineWidth=1.8; ctx.beginPath(); ctx.moveTo(10,2); ctx.quadraticCurveTo(14,8,10.5,12); ctx.stroke(); /* fuel hose */
+  } else if(variant==='sniper'){ /* scrim net over the Stahlhelm + scope glint on the rifle line */
+    ctx.strokeStyle='rgba(24,26,18,.65)'; ctx.lineWidth=0.8; ctx.beginPath(); ctx.moveTo(-7,-18); ctx.lineTo(-2,-12.5); ctx.moveTo(0,-19.5); ctx.lineTo(3,-13); ctx.moveTo(6,-17.5); ctx.lineTo(7,-13); ctx.moveTo(-4,-19); ctx.lineTo(5,-13.5); ctx.stroke();
+    ctx.fillStyle='rgba(52,58,32,.6)'; ctx.fillRect(-7,-16.5,3,2); ctx.fillRect(3,-18.5,3.4,2); /* foliage tufts */
+    ctx.fillStyle='#cfeef8'; ctx.fillRect(6.5,-4.5,2,2); /* scope glass catching the dawn */
+  } else if(variant==='charger'){ /* rust-red assault armband — reads before the bayonet does */
+    ctx.fillStyle='#a33327'; ctx.fillRect(-14.5,-3.5,4.6,3.2);
+    ctx.fillStyle='rgba(255,255,255,.25)'; ctx.fillRect(-14.5,-3.5,4.6,1);
+  } else if(variant==='thrower'){ /* grenade bandolier across the chest + stick-grenade at the belt */
+    ctx.fillStyle='#22271c'; ctx.beginPath(); ctx.arc(-5,-2,2.1,0,6.29); ctx.arc(0,1.5,2.1,0,6.29); ctx.arc(5,5,2.1,0,6.29); ctx.fill();
+    ctx.fillStyle='#6e7276'; ctx.fillRect(-5.8,-5.4,1.6,2); ctx.fillRect(-0.8,-1.9,1.6,2); ctx.fillRect(4.2,1.6,1.6,2);
+    ctx.fillStyle='#8a6c38'; ctx.fillRect(6.8,5,1.8,5); ctx.fillStyle='#22271c'; ctx.beginPath(); ctx.arc(7.7,4,2,0,6.29); ctx.fill(); /* stick grenade */
+  } else if(variant==='pow'){ /* prisoner: no helmet, hands half-raised, pale shirt */
+    ctx.fillStyle='#7d8aa0'; roundRect(-13,-4,4.5,8,2); ctx.fill(); roundRect(8.5,-4,4.5,8,2); ctx.fill();
+    ctx.fillStyle='#d9b48f'; ctx.beginPath(); ctx.arc(-10.8,-5.5,2.2,0,6.29); ctx.arc(10.8,-5.5,2.2,0,6.29); ctx.fill();
+  }
+  if(backView){ /* BACK VIEW: the marching pack fills the torso — canvas body, bedroll
+     on top, cross straps, the entrenching tool at the side — and the face and chest
+     kit are gone, exactly as a man walking away from you reads */
+    ctx.fillStyle=dark; roundRect(-11.5,-8,23,16.5,3); ctx.fill();
+    ctx.fillStyle='rgba(255,240,200,.10)'; roundRect(-11.5,-8,23,5,3); ctx.fill(); /* dawn light on the pack's top edge */
+    ctx.fillStyle='#2c2820'; ctx.fillRect(-5.5,-9.5,11,4.6); ctx.fillStyle='#57503e'; ctx.fillRect(-5.5,-9.5,11,1.6); /* bedroll */
+    ctx.fillStyle=darker; ctx.fillRect(-11.5,-1.5,23,2.6); /* pack seam */
+    ctx.strokeStyle='#211d14'; ctx.lineWidth=2.4; ctx.beginPath(); ctx.moveTo(-9.5,-6.5); ctx.lineTo(6,7); ctx.moveTo(9.5,-6.5); ctx.lineTo(-6,7); ctx.stroke(); /* cross straps */
+    ctx.fillStyle='#5f7050'; ctx.beginPath(); ctx.arc(9.8,2.5,2.6,0,6.29); ctx.fill(); /* canteen at the hip */
+    ctx.strokeStyle='#0a0906'; ctx.lineWidth=1.1; roundRect(-11.5,-8,23,16.5,3); ctx.stroke();
+  }
+  /* held rifle for enemy infantry (the player's is drawn by the caller): wood stock,
+     steel barrel, sling — aligned to the man's facing so the threat direction reads */
+  if(variant && variant!=='pow' && variant!=='flamer'){
+    var ra=Math.atan2(ay||1,ax||0);
+    if(fsec===3||fsec===4||fsec===5) ra=Math.atan2(ay||1,-(ax||0)); /* the body is mirrored for the west half — mirror the rifle's local angle too, so it still points along the true facing on screen */
+    ctx.save(); ctx.rotate(ra-1.5708);
+    ctx.strokeStyle='#4a3016'; ctx.lineWidth=2.6; ctx.beginPath(); ctx.moveTo(3.5,-2); ctx.lineTo(3.5,9); ctx.stroke(); /* stock */
+    ctx.strokeStyle='#1c1e20'; ctx.lineWidth=1.7; ctx.beginPath(); ctx.moveTo(3.5,9); ctx.lineTo(3.5,17); ctx.stroke(); /* barrel */
+    ctx.fillStyle='#c8ccd0'; ctx.fillRect(2.8,16,1.4,2.4); /* muzzle / bayonet lug glint */
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* ---------- main loop ---------- */
+var lastT=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  var dt=Math.min(0.033,(ts-lastT)/1000||0.016); lastT=ts;
+  pollGamepads();
+  if(window.NET && NET.role==='guest') guestTick();
+  update(dt);
+  draw();
+}
+
+/* ---------- boot ---------- */
+resize();
+newGame();
+var bootRoom = (new URLSearchParams(location.search).get('room')||'').toUpperCase().replace(/[^A-Z]/g,'');
+if(bootRoom.length===4){ enterGuest(bootRoom); } else { showTitle(); }
+requestAnimationFrame(loop);
+setTimeout(resize,60);
+</script>
+</body>
+</html>
