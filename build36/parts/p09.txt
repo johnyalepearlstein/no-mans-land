@@ -1,4 +1,67 @@
-.min(WORLD_H-viewH, camSouthLimit()));
+on planeDist(){ var P=G.plane; return P ? P.dist + planeLead() - P.yOff : 0; } /* the ground distance under the plane's nose-line */
+function planeScreenY(){ var P=G.plane; return P ? Math.round(viewH*0.60) + P.yOff : 0; }
+function planeSY(d){ return planeScreenY() - (d - planeDist()); } /* screen y of a strip distance */
+function startPlaneMission(){
+  G.mode='plane';
+  G.plane = {
+    dist:0, x:270, yOff:0, bombs:PLANE_BOMB_LOAD, dropped:0, downs:0,
+    targets:PLANE_TARGETS.map(function(t){ return {x:t.x, d:t.d, name:t.name, type:t.type, alive:true}; }),
+    eplanes:[], bullets:[], ebullets:[], bombsAway:[], flaks:[], parts:[], floats:[],
+    flakT:2.6, spawnT:3.4, hudT:0, gunSide:false
+  };
+  if(p2.active && p2.down){ p2.down=false; p2.hp=50; p2.invuln=1.5; } /* co-op: a downed mate is hauled aboard */
+  bossWrap.style.display='none';
+  showMissionCard('plane');
+  updateHud();
+}
+function planeFloat(x,d,txt){ if(G.plane) G.plane.floats.push({x:x,d:d,txt:txt,t:0}); }
+function planeBoom(x,d,big){
+  if(!G.plane) return;
+  G.plane.parts.push({type:'boom',x:x,d:d,r:6,max:big?72:46,t:0,life:big?0.8:0.5});
+  G.shake = Math.max(G.shake, big?5:3);
+}
+function dropBomb(){
+  var P=G.plane; if(!P || G.bombCool>0) return;
+  if(P.bombs<=0){ G.bombCool=0.3; planeFloat(P.x,planeDist()+40,'BOMBS GONE'); return; }
+  P.bombs--; P.dropped++; G.bombCool=0.6;
+  /* the bomb falls on the ground point 120 ahead of the nose-line — lead the target */
+  P.bombsAway.push({x:P.x, d:planeDist()+120, t:0.5});
+  beep(300,0.15,'sine',0.04,600);
+  updateHud();
+}
+function planeDamage(d){
+  if(!G || G.invuln>0 || G.state!=='playing') return;
+  G.hp-=d; G.invuln=0.9; G.hurtT=0.25; sHit(); haptic('hit');
+  document.getElementById('dmgFlash').style.opacity='1';
+  setTimeout(function(){ document.getElementById('dmgFlash').style.opacity='0'; },120);
+  if(G.hp<=0) crashPlane();
+}
+function crashPlane(){
+  var P=G.plane; if(!P) return;
+  planeBoom(P.x,planeDist(),true); sBoom(); haptic('boom');
+  G.lives--;
+  if(G.lives<=0){ gameOver(); return; }
+  /* CRASH RULE (mirrors the tank's): a life is lost, −500, and the player takes off again
+     from the strip's start with a fresh plane and a full bomb load — targets already
+     destroyed STAY destroyed, so the bomb economy can never soft-lock (see the ledger
+     in this build's verification log). */
+  G.score = Math.max(0, G.score-500);
+  P.dist=0; P.x=270; P.yOff=0; P.bombs=PLANE_BOMB_LOAD;
+  P.eplanes.length=0; P.flaks.length=0; P.bullets.length=0; P.ebullets.length=0; P.bombsAway.length=0;
+  G.hp=100; G.invuln=1.5;
+  showToast('−500 — SHOT DOWN','Back at the take-off field with a fresh machine. Lives left: '+G.lives);
+  planeFloat(P.x,planeDist()+60,'−500 — SHOT DOWN');
+  updateHud();
+}
+function planeTargetsLeft(){ return G.plane ? G.plane.targets.filter(function(t){ return t.alive; }).length : 0; }
+function completePlane(){
+  var P=G.plane;
+  G.planeDone=true;
+  G.mode='foot'; G.pr=15;
+  var cp = checkpointFor(10);
+  G.px=cp.x; G.py=cp.y;
+  G.face={x:0,y:-1}; G.aim={x:0,y:-1};
+  G.camY = clamp(G.py - viewH*0.62, 0, Math.min(WORLD_H-viewH, camSouthLimit()));
   G.invuln = Math.max(G.invuln, 1.5);
   if(p2.active){ p2.x=clamp(cp.x+44,18,WORLD_W-18); p2.y=clamp(cp.y+10,60,G.floorY-16); }
   placeSquadAt(cp.x,cp.y);
@@ -49,10 +112,10 @@ function updatePlane(dt){
   P.bombsAway.forEach(function(bm){
     bm.t-=dt;
     if(bm.t<=0){
-      bm.dead=true; planeBoom(bm.x,bm.d,true); sBoom();
+      bm.dead=true; planeBoom(bm.x,bm.d,true); sBoom(); haptic('boom');
       P.targets.forEach(function(t){
         if(t.alive && Math.hypot(bm.x-t.x, bm.d-t.d)<82){
-          t.alive=false; G.score+=750;
+          t.alive=false; G.score+=750; haptic('objective');
           planeFloat(t.x,t.d-24,'+750 '+t.name+' DESTROYED');
           showToast('TARGET DESTROYED!','The '+t.name.toLowerCase()+' burns — '+planeTargetsLeft()+' target'+(planeTargetsLeft()===1?'':'s')+' left.');
           updateHud();
