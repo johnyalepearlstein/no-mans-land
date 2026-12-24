@@ -1,4 +1,335 @@
-on planeDist(){ var P=G.plane; return P ? P.dist + planeLead() - P.yOff : 0; } /* the ground distance under the plane's nose-line */
+       if(captain.burstN===0) captain.fireCool=(1.5+Math.random()*0.6)*diff().eFire;
+        }
+      } else if(captain.fireCool<=0 && cpd<470){ captain.burstN=3; captain.burstT=0; captain.burstTgt=pickEnemyTarget(captain.x,captain.y,560,0.3); }
+      /* skill 3: telegraphed grenade lobs at the player's position */
+      captain.lobCool-=dt;
+      if(captain.lobCool<=0 && cpd<520){
+        captain.lobCool=(3.4+Math.random()*1.2)*diff().bossShell;
+        var clob=pickEnemyTarget(captain.x,captain.y,620,0.25);
+        G.elobs.push({sx:captain.x,sy:captain.y,tx:(clob.ref?clob.ref.x:clob.x)+(Math.random()-0.5)*30,ty:(clob.ref?clob.ref.y:clob.y)+(Math.random()-0.5)*30,t:0,dur:1.05*diff().bossDur,rad:56});
+        beep(300,0.18,'sawtooth',0.05,90);
+      }
+      /* final phase: telegraphed bayonet charge */
+      if(captain.phase===3){
+        captain.chargeCool=(captain.chargeCool===undefined?3.2:captain.chargeCool)-dt;
+        if(captain.chargeCool<=0 && cpd>110 && cpd<430){ captain.chargeCool=4.2; captain.chargeTele=0.7; addFloat(captain.x,captain.y-56,'HE FIXES HIS BAYONET!'); }
+      }
+    }
+    captain.y=clamp(captain.y,150,1250); captain.x=clamp(captain.x,30,WORLD_W-30);
+  }
+  /* Captain re-emerges after a checkpoint respawn in The Strongpoint (bunker stays destroyed) */
+  if(bunker && !bunker.alive && captain && !captain.active && !captain.dead && G.py<1300 && G.state==='playing' && captain.max>0 && G.taught.captain){
+    captain.active=true; addFloat(captain.x,captain.y-64,'THE STORM CAPTAIN — AGAIN!');
+  }
+
+  updateP2(dt);
+  updateSquad(dt);
+  /* firing (hold for autofire; taps already fired once on pointerdown) */
+  if(firing()) tryShoot();
+  if(bombing()) tryBomb();
+
+  /* player bullets */
+  G.bullets.forEach(function(b){
+    b.x+=b.vx*dt; b.y+=b.vy*dt; b.t+=dt;
+    if(b.t>0.95) b.dead=true;
+    /* range cap (Piece 5A channel 2): a pellet dies at EXACTLY its weapon's range from the player,
+       clamped onto the cap point with a visible puff — no invisible range cliff, no kill beyond it */
+    if(b.maxDist && !b.dead && dist(b.ox,b.oy,b.x,b.y)>=b.maxDist){
+      var ca=Math.atan2(b.vy,b.vx);
+      b.x=b.ox+Math.cos(ca)*b.maxDist; b.y=b.oy+Math.sin(ca)*b.maxDist; b.dead=true;
+      G.parts.push({type:'puff',x:b.x,y:b.y,t:0,life:0.22});
+    }
+    // hit a pen: small-arms fire CUTS the wire, slowly (Option A fix — see damagePen).
+    // 1 structure point per rifle/pistol/Lewis/MG hit vs the pen's 10 HP; a grenade's 15
+    // remains the one-blast fast way. The hit is visible: sparks, wire flash, HP bar.
+    pens.forEach(function(p){ if(!p.open && !b.dead && b.x>p.x&&b.x<p.x+p.w&&b.y>p.y&&b.y<p.y+p.h){
+      b.dead=true; damagePen(p, structDmgFor(b,1), true);
+    } });
+    // hit enemies (with 2px knockback along the shot). A pellet kills only the FIRST enemy it
+    // touches and stops — no piercing. The origin guard means a pellet can never kill a man whose
+    // centre sits beyond its range band. The one exception is the Marksman Rifle's piercing round:
+    // it passes through every man in its line, remembering each man it has already counted.
+    G.enemies.forEach(function(e){ if(!e.dead && !b.dead && dist(b.x,b.y,e.x,e.y)<e.r+4 && (!b.maxDist || dist(b.ox,b.oy,e.x,e.y)<=b.maxDist+e.r*0.5)){
+      if(b.pierce){ if(b.hitRefs && b.hitRefs.indexOf(e)>=0) return; if(b.hitRefs) b.hitRefs.push(e); e.x+=b.vx/920*2; e.y+=b.vy/920*2; impactFx(b.x,b.y); hurtEnemy(e,1); }
+      else { b.dead=true; e.x+=b.vx/640*2; e.y+=b.vy/640*2; impactFx(b.x,b.y); hurtEnemy(e,1); }
+    } });
+    if(p2.active && !p2.down && !b.dead && b.p2 && dist(b.x,b.y,e.x,e.y)<e.r+4){ /* p2 bullets handled by same pass via origin flag */ }
+    // hit nests (chip: rifle 3/hit vs 45 HP; Scattergun pellets share the 4-per-blast cap; a nest killed by gunfire pays +2 bombs)
+    nests.forEach(function(n){ if(n.alive && !b.dead && b.x>n.x-44&&b.x<n.x+44&&b.y>n.y-14&&b.y<n.y+20){ b.dead=true; n.hp-=structDmgFor(b,3); if(n.hp<=0){ n.alive=false; n.reloading=false; addScore(500,n.x,n.y-20,'MG NEST'); boomAt(n.x,n.y,true); G.pickups.push({type:'bombs',amt:2,x:n.x,y:n.y+28,r:13,t:0}); G.pity=0; } } });
+    // hit bunker (chip: rifle 2/hit vs 120 HP — slow, but it moves: never a soft-lock)
+    if(bunker && bunker.alive && !b.dead && Math.abs(b.x-bunker.x)<bunker.w/2 && Math.abs(b.y-bunker.y)<bunker.h/2){ b.dead=true; bunker.hp-=structDmgFor(b,2); if(bunker.hp<=0) killBunker(); }
+    // hit a barricade: rifle chips 2/hit — bombs are the way (20 each)
+    barricades.forEach(function(bc){ if(bc.alive && !b.dead && b.x>bc.x&&b.x<bc.x+bc.w&&b.y>bc.y&&b.y<bc.y+bc.h){ b.dead=true; bc.hp-=structDmgFor(b,2); if(!G.taught.barricade){ G.taught.barricade=true; addFloat(bc.x+bc.w/2,bc.y-24,'GRENADE IT'); } if(bc.hp<=0) destroyBarricade(bc); } });
+    // hit a destroy-objective: same structure model (rifle 2/hit vs 30 HP; a grenade leaves 10)
+    objectives.forEach(function(o){ if(o.alive && !b.dead && b.x>o.x&&b.x<o.x+o.w&&b.y>o.y&&b.y<o.y+o.h){ b.dead=true; damageObjective(o, structDmgFor(b,2)); } });
+    // hit a tank-mission GUN PIT: small arms do NOTHING — the cannon is the only key (the teaching clank)
+    tankTargets.forEach(function(t){ if(t.alive && !b.dead && b.x>t.x&&b.x<t.x+t.w&&b.y>t.y&&b.y<t.y+t.h){ b.dead=true; impactFx(b.x,b.y);
+      if(!t.clankT || G.time-t.clankT>1.6){ t.clankT=G.time; addFloat(t.x+t.w/2,t.y-26,'CLANK — CANNON ONLY'); } } });
+    // hit THE STORM CAPTAIN: the stated exception to one-shot kills — rifle 2/hit, pistol 1, pellets share the blast cap, tank MG 1
+    if(captain && captain.active && !captain.dead && !b.dead && dist(b.x,b.y,captain.x,captain.y)<captain.r+6){ b.dead=true; damageCaptain(b.kind==='mg'?1:structDmgFor(b,2)); }
+    // hit a SECTOR BOSS: same armour model as the Captain. The Torch's fuel tank (behind him,
+    // opposite his facing) is a weak point — a hit there deals double.
+    if(boss && !boss.dead && !b.dead){
+      var bHit=false, bWeak=false;
+      if(boss.kind==='flamerboss'){
+        var tX=boss.x-Math.cos(boss.faceA)*27, tY=boss.y-Math.sin(boss.faceA)*27;
+        if(dist(b.x,b.y,tX,tY)<16){ bHit=true; bWeak=true; }
+      }
+      if(!bHit && dist(b.x,b.y,boss.x,boss.y)<boss.r+6) bHit=true;
+      if(bHit){ b.dead=true; var bD=structDmgFor(b,2); if(bWeak) bD*=2; damageBoss(bD,bWeak); }
+    }
+    // hit the armoured train: rifle chips 2/hit (Scattergun shares the 4-per-blast cap, MG chips 1) — rifle alone can always finish it
+    if(train1 && !train1.gone && !train1.withdrawing && !b.dead && Math.abs(b.x-train1.x)<168 && Math.abs(b.y-train1.y)<38){ b.dead=true; damageTrain1(structDmgFor(b,2)); }
+    if(train2 && !b.dead) train2.parts.forEach(function(p){ if(p.alive && !b.dead && Math.abs(b.x-270)<54 && Math.abs(b.y-(train2.y+p.dy))<p.h/2){ b.dead=true; damageTrain2Part(p,structDmgFor(b,2)); } });
+    if(!b.dead && (b.x<-10||b.x>WORLD_W+10||b.y<0||b.y>WORLD_H)) b.dead=true;
+    if(!b.dead){ var bl=blocked(b.x,b.y,3,true); if(bl && bl.type!=='nest'){ b.dead=true; impactFx(b.x,b.y); if(bl.type==='crate') damageCrate(bl, structDmgFor(b,2)); } }
+  });
+  G.bullets = G.bullets.filter(function(b){return !b.dead;});
+
+  /* player grenades (and rifle-grenade rounds on their arc timer) */
+  G.grenades.forEach(function(g){
+    g.x+=g.vx*dt; g.y+=g.vy*dt; if(!g.noGrav) g.vy+=300*dt; g.t+=dt;
+    if(g.t>=g.fuse){ g.dead=true; explode(g.x,g.y,g.radius||GRENADE_BLAST,true,g.mortar?{mortar:true}:(g.bazooka?{bazooka:true}:(g.shell?{shell:true}:null))); } /* 88px blast radius (90 for a cannon shell), telegraphed by the growing ring */
+  });
+  G.grenades = G.grenades.filter(function(g){return !g.dead;});
+
+  /* enemies */
+  G.enemies.forEach(function(e){
+    e.wob+=dt*6;
+    if(e.flashT>0) e.flashT-=dt;
+    if(e.type==='charger'){
+      e.faceA = e.charging ? Math.atan2(e.cdy,e.cdx) : Math.atan2(G.py-e.y,G.px-e.x); /* face the charge; face his target while he winds up */
+      if(e.pauseT>0){ e.pauseT-=dt; }
+      else {
+        if(!e.charging){ e.charging=true;
+          var ct={x:G.px,y:G.py}, ctd=dist(e.x,e.y,G.px,G.py);
+          if(G.squad) G.squad.forEach(function(m){ if(m.alive && dist(e.x,e.y,m.x,m.y)<ctd){ ctd=dist(e.x,e.y,m.x,m.y); ct=m; } });
+          var cd=ctd||1; e.cdx=(ct.x-e.x)/cd; e.cdy=(ct.y-e.y)/cd; }
+        var csx=e.x+e.cdx*178*diff().charger*rainMul()*dt, csy=e.y+e.cdy*178*diff().charger*rainMul()*dt;
+        if(!blocked(csx,e.y,e.r)) e.x=csx;
+        if(!blocked(e.x,csy,e.r)) e.y=csy;
+        if(dist(e.x,e.y,G.px,G.py)<e.r+G.pr){ hurtPlayer(34); e.dead=true; }
+        if(p2.active && !p2.down && dist(e.x,e.y,p2.x,p2.y)<e.r+14){ hurtP2(34); e.dead=true; }
+        if(!e.dead && G.squad) G.squad.forEach(function(m){ if(m.alive && !e.dead && dist(e.x,e.y,m.x,m.y)<e.r+13){ hurtSquad(m,34); e.dead=true; } });
+      }
+      return;
+    }
+    if(e.type==='flamer'){
+      var ft={x:G.px,y:G.py}, fd=dist(e.x,e.y,G.px,G.py);
+      if(G.squad) G.squad.forEach(function(m){ if(m.alive && dist(e.x,e.y,m.x,m.y)<fd){ fd=dist(e.x,e.y,m.x,m.y); ft=m; } });
+      var pa=Math.atan2(ft.y-e.y,ft.x-e.x);
+      if(e.flameT>0){
+        e.flameT-=dt; spawnFlameJet(e.x,e.y,e.faceA,132,dt,false);
+        var ppa=Math.atan2(G.py-e.y,G.px-e.x);
+        var ad=Math.atan2(Math.sin(ppa-e.faceA),Math.cos(ppa-e.faceA));
+        if(dist(e.x,e.y,G.px,G.py)<132 && Math.abs(ad)<0.55 && G.invuln<=0) hurtPlayer(34);
+        if(G.squad) G.squad.forEach(function(m){ if(!m.alive) return; var md=dist(e.x,e.y,m.x,m.y); var ma=Math.atan2(m.y-e.y,m.x-e.x); var mad=Math.atan2(Math.sin(ma-e.faceA),Math.cos(ma-e.faceA)); if(md<132 && Math.abs(mad)<0.55) hurtSquad(m,34); }); /* 1 hit per second inside the cone; the 1.5s invuln window governs repeats */
+      } else if(e.tele>0){
+        e.tele-=dt; pilotFlame(e.x,e.y,e.faceA,dt,false); if(e.tele<=0){ e.flameT=1.2; }
+      } else {
+        e.restT-=dt; e.faceA=pa;
+        if(fd>125){ var fmx=(ft.x-e.x)/(fd||1), fmy=(ft.y-e.y)/(fd||1); var fnx=e.x+fmx*e.speed*rainMul()*dt, fny=e.y+fmy*e.speed*rainMul()*dt; if(!blocked(fnx,e.y,e.r)) e.x=fnx; if(!blocked(e.x,fny,e.r)) e.y=fny; }
+        else if(e.restT<=0){ e.tele=0.6*diff().flamerTele; e.restT=1.6; }
+      }
+      return;
+    }
+    if(e.type==='sniper'){
+      var st2=(e.aimT>0 && e.aimTgt) ? (e.aimTgt.ref||e.aimTgt) : {x:G.px,y:G.py};
+      e.faceA=Math.atan2(st2.y-e.y,st2.x-e.x);
+      var sd=dist(e.x,e.y,G.px,G.py);
+      if(sd>330){ var smx=(G.px-e.x)/(sd||1), smy=(G.py-e.y)/(sd||1); var snx=e.x+smx*e.speed*rainMul()*dt, sny=e.y+smy*e.speed*rainMul()*dt; if(!blocked(snx,e.y,e.r)) e.x=snx; if(!blocked(e.x,sny,e.r)) e.y=sny; }
+      e.cool-=dt;
+      if(e.aimT>0){ e.aimT-=dt; if(e.aimT<=0){ enemyBullet(e.x,e.y,e.aimTgt||{kind:'player',x:G.px,y:G.py},390*diff().eBullet,0.02); beep(640,0.06,'square',0.03,200); e.cool=(2.4+Math.random()*0.8)*diff().eFire; e.aimTgt=null; } }
+      else if(e.cool<=0 && e.y<G.py+40){ var sTgt=pickEnemyTarget(e.x,e.y,sightRange(560),0.35);
+        if(dist(e.x,e.y,sTgt.ref?sTgt.ref.x:sTgt.x,sTgt.ref?sTgt.ref.y:sTgt.y)<sightRange(560)){ e.aimT=0.8; e.aimTgt=sTgt; if(!G.taught.sniper){ G.taught.sniper=true; addFloat(e.x,e.y-42,'SNIPER — MOVE!'); } } }
+      if(dist(e.x,e.y,G.px,G.py)<e.r+G.pr-2) hurtPlayer(34);
+      if(p2.active && !p2.down && dist(e.x,e.y,p2.x,p2.y)<e.r+13) hurtP2(34);
+    } else if(e.type==='scout'){
+      var qd=dist(e.x,e.y,G.px,G.py)||1; var txp=G.px, typ=G.py;
+      if(p2.active && !p2.down && dist(e.x,e.y,p2.x,p2.y)<qd){ txp=p2.x; typ=p2.y; qd=dist(e.x,e.y,p2.x,p2.y)||1; }
+      if(G.squad) G.squad.forEach(function(m){ if(m.alive && dist(e.x,e.y,m.x,m.y)<qd){ txp=m.x; typ=m.y; qd=dist(e.x,e.y,m.x,m.y)||1; } });
+      var zig=Math.sin(e.wob*2.2)*0.65;
+      var qmx=(txp-e.x)/qd, qmy=(typ-e.y)/qd; var px2=-qmy*zig, py2=qmx*zig;
+      e.faceA=Math.atan2(qmy+py2,qmx+px2); /* face where the zigzag is taking him */
+      var qnx=e.x+(qmx+px2)*e.speed*rainMul()*dt, qny=e.y+(qmy+py2)*e.speed*rainMul()*dt;
+      if(!blocked(qnx,e.y,e.r)) e.x=qnx; if(!blocked(e.x,qny,e.r)) e.y=qny;
+      if(dist(e.x,e.y,G.px,G.py)<e.r+G.pr-2){ hurtPlayer(34); e.dead=true; }
+      if(p2.active && !p2.down && dist(e.x,e.y,p2.x,p2.y)<e.r+13){ hurtP2(34); e.dead=true; }
+      if(!e.dead && G.squad) G.squad.forEach(function(m){ if(m.alive && !e.dead && dist(e.x,e.y,m.x,m.y)<e.r+12){ hurtSquad(m,34); e.dead=true; } });
+    } else if(e.type==='inf'||e.type==='officer'){
+      var dx=G.px-e.x, dy=G.py-e.y, d=Math.hypot(dx,dy)||1;
+      var mx=0,my=0;
+      if(d>110){ mx=dx/d; my=dy/d; } else { mx=Math.sin(e.wob)*0.5; my=0.35; }
+      if(e.flee>0){ e.flee-=dt; mx=0; my=1; e.cool=9; } /* officer down: nearby men scatter south, slowed, no fire */
+      /* 8-way facing: the movement direction while he advances or flees, the player
+         (his aim) once he is in engaging range and holding ground */
+      if(e.flee>0 || d>110) e.faceA=Math.atan2(my,mx); else e.faceA=Math.atan2(dy,dx);
+      var espd = e.speed * (inWire(e.x,e.y)?0.55:1) * rainMul(); /* wire slows them too — one behaviour */
+      var enx=e.x+mx*espd*dt, eny=e.y+my*espd*dt;
+      if(!blocked(enx,e.y,e.r)) e.x=enx;
+      if(!blocked(e.x,eny,e.r)) e.y=eny;
+      e.x=clamp(e.x,16,WORLD_W-16);
+      e.cool-=dt;
+      if(e.cool<=0 && e.y<G.py+40){
+        var iTgt=pickEnemyTarget(e.x,e.y,sightRange(430),0.45);
+        var iTx=iTgt.ref?iTgt.ref.x:iTgt.x, iTy=iTgt.ref?iTgt.ref.y:iTgt.y;
+        if(dist(e.x,e.y,iTx,iTy)<sightRange(430) && iTy>e.y-30){
+          e.cool=(1.7+Math.random()*1.1)*diff().eFire;
+          enemyBullet(e.x,e.y,iTgt,205*diff().eBullet,0.16);
+          beep(500,0.05,'square',0.015,200);
+        } else e.cool=0.25;
+      }
+      if(dist(e.x,e.y,G.px,G.py)<e.r+G.pr-2) hurtPlayer(34);
+      if(G.squad) G.squad.forEach(function(m){ if(m.alive && dist(e.x,e.y,m.x,m.y)<e.r+12) hurtSquad(m,34); });
+    } else if(e.type==='thrower') { // thrower — 0.8s wind-up telegraph before the lob leaves his hand
+      e.faceA=Math.atan2(G.py-e.y,G.px-e.x);
+      var d2=dist(e.x,e.y,G.px,G.py);
+      if(e.windup>0){
+        e.windup-=dt;
+        if(e.windup<=0){
+          var lTgt=pickEnemyTarget(e.x,e.y,620,0.3);
+          G.elobs.push({sx:e.x,sy:e.y,tx:(lTgt.ref?lTgt.ref.x:lTgt.x)+(Math.random()-0.5)*36,ty:(lTgt.ref?lTgt.ref.y:lTgt.y)+(Math.random()-0.5)*36,t:0,dur:1.0});
+        }
+      } else {
+        e.cool-=dt;
+        if(e.cool<=0 && d2<sightRange(460)){ e.windup=0.8; e.cool=2.7+Math.random()*0.9; }
+      }
+    }
+  });
+  G.enemies = G.enemies.filter(function(e){ return !e.dead && e.y < G.camY+viewH+220; });
+
+  /* MG nests fire */
+  nests.forEach(function(n){
+    if(!n.alive) return;
+    var d=dist(n.x,n.y,G.px,G.py);
+    if(!G.taught.nest && d<340){ G.taught.nest=true; addFloat(n.x,n.y-46,'GRENADE IT'); }
+    if(n.burst>0){
+      n.burstT-=dt;
+      if(n.burstT<=0){ n.burstT=0.11; n.burst--; mgShoot(n.x,n.y+16); /* 5 shots at 110ms */
+        if(n.burst===0){ n.cool=0.9*diff().eFire; n.reloading=true; } } /* then a visible reload pause (900ms at SOLDIER) */
+    } else {
+      n.cool-=dt;
+      if(n.cool<=0 && d<sightRange(470) && n.y<G.py+30){ n.reloading=false; n.burst=5; n.burstT=0; }
+    }
+  });
+
+  /* enemy bullets */
+  G.ebullets.forEach(function(b){
+    b.x+=b.vx*dt; b.y+=b.vy*dt; b.t+=dt;
+    if(b.t>2.6) b.dead=true;
+    /* a round wounds the man it was aimed at — nobody else. Enemy bullets take
+       17 off a squadmate (four hits); heavy harm (charge, flame, blast) stays 34. */
+    var bt=b.tgt||'player';
+    if((bt==='player'||bt==='any') && G.invuln<=0 && dist(b.x,b.y,G.px,G.py)<G.pr+3){ b.dead=true; hurtPlayer(34); }
+    if(!b.dead && (bt==='p2'||bt==='any') && p2.active && !p2.down && p2.invuln<=0 && dist(b.x,b.y,p2.x,p2.y)<17){ b.dead=true; hurtP2(34); }
+    if(!b.dead && bt==='squad' && b.tgtRef && b.tgtRef.alive && b.tgtRef.invuln<=0 && G.mode==='foot' && dist(b.x,b.y,b.tgtRef.x,b.tgtRef.y)<16){ b.dead=true; hurtSquad(b.tgtRef,17); }
+    if(!b.dead && bt==='any' && G.squad) G.squad.forEach(function(m){ if(m.alive && !b.dead && m.invuln<=0 && G.mode==='foot' && dist(b.x,b.y,m.x,m.y)<16){ b.dead=true; hurtSquad(m,17); } });
+    if(!b.dead && blocked(b.x,b.y,3)) b.dead=true;
+  });
+  G.ebullets = G.ebullets.filter(function(b){return !b.dead;});
+
+  /* enemy lobs */
+  G.elobs.forEach(function(l){
+    l.t+=dt;
+    if(l.t>=l.dur){ l.dead=true;
+      if(l.gas){ /* Gas Lobber shell: no blast — it bursts into a lingering gas cloud (6s) */
+        gasClouds.push({x:l.tx,y:l.ty,bx:l.tx,by:l.ty,r:78,ph:Math.random()*6.28,life:6,temp:true});
+        G.parts.push({type:'smoke',x:l.tx,y:l.ty-6,t:0,life:0.7});
+        beep(200,0.25,'sawtooth',0.05,70);
+      }
+      else explode(l.tx,l.ty,l.rad||48,false); } /* thrower blast radius 48px; train shells carry their own (62px) */
+  });
+  G.elobs = G.elobs.filter(function(l){return !l.dead;});
+
+  /* runners (freed POWs) */
+  G.runners.forEach(function(r){
+    r.y+=r.vy*dt; r.t+=dt;
+    if(!r.gifted && r.y>G.py+54){
+      r.gifted=true;
+      G.pickups.push({type:r.gift,x:r.x,y:Math.min(G.py+44,G.floorY-20),r:14,t:0,gift:true});
+      addFloat(r.x,G.py+24,'FOR YOU, MATE!');
+    }
+    if(r.y>G.camY+viewH+60) r.dead=true;
+  });
+  G.runners = G.runners.filter(function(r){return !r.dead;});
+
+  /* pickups */
+  G.pickups.forEach(function(p){
+    p.t+=dt;
+    if(dist(p.x,p.y,G.px,G.py)<G.pr+p.r+4){ p.dead=true; givePickup(p.type,p.x,p.y,p.amt); }
+    if(!p.perm && p.t>25) p.dead=true;
+  });
+  G.pickups = G.pickups.filter(function(p){return !p.dead;});
+
+  updateFx(dt);
+  updateHud();
+}
+function mgShoot(x,y){
+  var bs=240*diff().eBullet; /* difficulty scales emplacement fire too — SOLDIER is exactly 240, the verified baseline */
+  var mTgt=pickEnemyTarget(x,y,560,0.35);
+  var a=Math.atan2((mTgt.ref?mTgt.ref.y:mTgt.y)-y,(mTgt.ref?mTgt.ref.x:mTgt.x)-x)+(Math.random()-0.5)*0.12;
+  G.ebullets.push({x:x,y:y,vx:Math.cos(a)*bs,vy:Math.sin(a)*bs,t:0,mg:true,tgt:mTgt.kind,tgtRef:mTgt.ref});
+  beep(420,0.05,'square',0.02,160);
+}
+function updateFx(dt){
+  G.parts.forEach(function(p){
+    p.t+=dt;
+    if(p.type==='spark'){ p.x+=p.vx*dt; p.y+=p.vy*dt; }
+    if(p.type==='ember'){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy-=60*dt; } /* embers rise */
+    if(p.type==='smoke'){ p.y-=26*dt; }
+    if(p.type==='flame'){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=Math.max(0,1-1.5*dt); p.vy=p.vy*Math.max(0,1-1.5*dt)-46*dt; p.r+=(p.grow||40)*dt; }
+    if(p.type==='fSmoke'){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.r+=20*dt; }
+    if(p.type==='casing'){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=340*dt; p.rot+=dt*14; }
+    if(p.type==='ring') p.r = 8 + (p.max-8)*Math.min(1,p.t/(p.life||0.38));
+    if(p.type==='boom') p.r = 6 + (p.max-6)*Math.min(1,p.t/((p.life||0.55)*0.45));
+    if(p.type==='pulse') p.r = p.max*Math.min(1,p.t/(p.life||0.5)); /* pickup pulse: expands to exactly the weapon's range */
+    if(p.t>(p.life||0.3)) p.dead=true;
+    if(p.type==='flash' && p.t>0.18) p.dead=true;
+    if(p.type==='muzzle' && p.t>0.06) p.dead=true;
+  });
+  G.parts = G.parts.filter(function(p){return !p.dead;});
+  if(G.scorch){ G.scorch.forEach(function(sc){ sc.t+=dt; }); G.scorch=G.scorch.filter(function(sc){ return sc.t<sc.life; }); }
+  flameAudioTick(dt); rainAudioTick();
+  if(G.state==='playing' && AC){ artSndT-=dt; if(artSndT<=0){ artSndT=7+Math.random()*11; sBoomFar(); } }
+  if(G.deathBanner){ G.deathBanner.t-=dt; if(G.deathBanner.t<=0) G.deathBanner=null; }
+  if(G.deathMark){ G.deathMark.t-=dt; if(G.deathMark.t<=0) G.deathMark=null; }
+  G.floats.forEach(function(f){ f.t+=dt; f.y-=34*dt; if(f.t>1.15) f.dead=true; });
+  G.floats = G.floats.filter(function(f){return !f.dead;});
+  if(G.shake>0) G.shake=Math.max(0,G.shake-dt*26);
+}
+/* ---------- VEHICLE MISSION 2 — THE PLANE: "SOFTEN THE STRONGPOINT" ----------
+   PLACEMENT (panel first pass, disagreements kept): the mission stands between THE
+   RAILWAY (Sector 9) and THE STRONGPOINT (Sector 10). The Genre Veteran wanted it
+   earlier — after The Quarry, as a mid-run breather. The Rambo Veteran's argument
+   carried: a vehicle section earns its place when it changes the fight that follows,
+   and bombing the Strongpoint's outworks is the direct cause of the final assault —
+   the player softens the very ground he is about to attack on foot. It also keeps the
+   two vehicle missions apart (tank in Sector 8's stage, plane before Sector 10)
+   instead of stacking them back to back.
+   THE STRIP: the flight runs in its own strip coordinates — x across the field, d along
+   it (0 = take-off, PLANE_LEN = the landing strip) — in the game's vertical-scrolling
+   language: the world scrolls south past the plane, the joystick steers freely, FIRE is
+   the machine guns, the GRENADE button drops the bombs, and POWER is the plane's skin.
+   Ground targets are bomb-only (MG fire clanks off them, exactly like the tank's gun
+   pits mirror it in reverse). Flak bursts are telegraphed with a marked ring and a
+   fixed fuse — the train-shell fairness model. Enemy aircraft come head-on out of the
+   north. SPAWN GUARD: air spawns need no ground guard (there is no ground up here to be
+   inside of, and no quota rides on an air spawn) — enemy aircraft enter at fixed
+   offsets ahead of the plane inside the field's width, and flak is placed around the
+   plane's own position clamped to the field; both are verified in the harness sweep.
+   CO-OP (both vehicle missions, one rule): ONE vehicle, a crew of two. Player 1 drives
+   and works the cannon / bombs. Player 2 rides aboard — no separate body on the field,
+   cannot be downed — and works the machine guns with his own stick and FIRE. */
+var PLANE_LEN = 2600;        /* strip length: ~22s of straight flight at cruise, a ~3-minute mission flown properly */
+var PLANE_BOMB_LOAD = 6;     /* bombs aboard at take-off — and restored in full by a crash or a go-around */
+var PLANE_TARGETS = [        /* the Strongpoint's outworks: what the assault in Sector 10 will not now face */
+  {x:150, d:620,  name:'GUN BATTERY', type:'gun'},
+  {x:380, d:1180, name:'AMMO DEPOT',  type:'ammo'},
+  {x:170, d:1740, name:'GUN BATTERY', type:'gun'},
+  {x:330, d:2240, name:'FUEL DUMP',   type:'fuel'}
+];
+function planeLead(){ return Math.round(viewH*0.40); }
+function planeDist(){ var P=G.plane; return P ? P.dist + planeLead() - P.yOff : 0; } /* the ground distance under the plane's nose-line */
 function planeScreenY(){ var P=G.plane; return P ? Math.round(viewH*0.60) + P.yOff : 0; }
 function planeSY(d){ return planeScreenY() - (d - planeDist()); } /* screen y of a strip distance */
 function startPlaneMission(){
@@ -46,6 +377,7 @@ function crashPlane(){
      destroyed STAY destroyed, so the bomb economy can never soft-lock (see the ledger
      in this build's verification log). */
   G.score = Math.max(0, G.score-500);
+  saveDeathPenalty();
   P.dist=0; P.x=270; P.yOff=0; P.bombs=PLANE_BOMB_LOAD;
   P.eplanes.length=0; P.flaks.length=0; P.bullets.length=0; P.ebullets.length=0; P.bombsAway.length=0;
   G.hp=100; G.invuln=1.5;
@@ -65,6 +397,8 @@ function completePlane(){
   G.invuln = Math.max(G.invuln, 1.5);
   if(p2.active){ p2.x=clamp(cp.x+44,18,WORLD_W-18); p2.y=clamp(cp.y+10,60,G.floorY-16); }
   placeSquadAt(cp.x,cp.y);
+  G.checkpointSec=10; G.cardNext=10; G.pendingChoice=0; G.pendingCard=null;
+  saveGame(10); /* flown is flown — Continue never replays the air mission */
   showMissionCard('planeDone');
   updateHud();
 }
@@ -225,7 +559,7 @@ function updateHud(){
   var sqEl=document.getElementById('squadHud');
   if(sqEl && G.squad){
     var sqHtml=G.squad.map(function(m){
-      return '<span class="sqChip'+(m.alive?(m.hp<=34?' hurt':''):' down')+'">'+m.short+' <span class="sqHp">'+(m.alive?('♥'.repeat(Math.max(0,Math.ceil(m.hp/34)))):'✕ DOWN')+'</span></span>';
+      return '<span class="sqChip'+(m.alive?(m.hp<=34?' hurt wounded':''):' down')+'"><span class="sqDot" style="background:'+m.band+'"></span>'+m.short+' <span class="sqHp">'+(m.alive?('♥'.repeat(Math.max(0,Math.ceil(m.hp/17)))):'✕ DOWN')+'</span></span>';
     }).join('');
     if(sqEl._h!==sqHtml){ sqEl._h=sqHtml; sqEl.innerHTML=sqHtml; }
   }
@@ -264,7 +598,7 @@ function updateHud(){
       fb.innerHTML='<span class="wname">PISTOL</span><span class="pips">'+pips2+'</span>';
     } else if(G.weapon==='bazooka'){
       var pips3=''; for(var pp3=0;pp3<G.wAmmo;pp3++) pips3+='•';
-      fb.innerHTML='<span class="wname">BAZOOKA</span><span class="pips">'+pips3+'</span>';
+      fb.innerHTML='<span class="wname">RIFLE GREN.</span><span class="pips">'+pips3+'</span>';
     } else if(G.weapon==='lewis'){
       /* 60-round pan: one pip per 5 rounds (12 pips max), same rule as the pistol */
       var pips4=''; var np4=Math.ceil(G.wAmmo/5); for(var pp4=0;pp4<np4;pp4++) pips4+='•';
@@ -928,7 +1262,15 @@ function draw(){
     ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(p.x,p.y+12,13,5,0,0,6.29); ctx.fill();
     if(p.type==='cache'||p.type==='cache4'){ ctx.fillStyle='#3f5230'; roundRect(p.x-17,p.y-15+bobY,34,30,5); ctx.fill(); ctx.strokeStyle='#ffe9a8'; ctx.lineWidth=2; roundRect(p.x-17,p.y-15+bobY,34,30,5); ctx.stroke(); ctx.fillStyle='#ffe9a8'; ctx.font='bold 13px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('💣×'+(p.type==='cache'?4:2),p.x,p.y+5+bobY); }
     else if(p.type==='pistol'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-19,p.y-11+bobY,38,22,5); ctx.fill(); ctx.strokeStyle='#9fd8e8'; ctx.lineWidth=2; roundRect(p.x-19,p.y-11+bobY,38,22,5); ctx.stroke(); ctx.fillStyle='#c8ccd0'; ctx.fillRect(p.x-11,p.y-2+bobY,20,5); ctx.fillRect(p.x+4,p.y+2+bobY,5,8); ctx.fillStyle='#9fd8e8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('PISTOL',p.x,p.y-17+bobY); }
-    else if(p.type==='bazooka'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.fill(); ctx.strokeStyle='#ff8c2e'; ctx.lineWidth=2; roundRect(p.x-23,p.y-12+bobY,46,24,5); ctx.stroke(); ctx.strokeStyle='#8a9a5b'; ctx.lineWidth=8; ctx.beginPath(); ctx.moveTo(p.x-15,p.y+3+bobY); ctx.lineTo(p.x+15,p.y-3+bobY); ctx.stroke(); ctx.fillStyle='#ff8c2e'; ctx.beginPath(); ctx.arc(p.x+15,p.y-3+bobY,5,0,6.29); ctx.fill(); ctx.fillStyle='#ffe9a8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('BAZOOKA',p.x,p.y-18+bobY); }
+    else if(p.type==='bazooka'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-30,p.y-12+bobY,60,24,5); ctx.fill(); ctx.strokeStyle='#ff8c2e'; ctx.lineWidth=2; roundRect(p.x-30,p.y-12+bobY,60,24,5); ctx.stroke();
+      /* a Mills bomb: segmented oval body, base plug, cup beneath */
+      ctx.fillStyle='#4a5a34'; ctx.beginPath(); ctx.ellipse(p.x,p.y-1+bobY,9,12,0,0,6.29); ctx.fill();
+      ctx.strokeStyle='#2c361e'; ctx.lineWidth=1.6; ctx.beginPath();
+      ctx.moveTo(p.x-8,p.y-6+bobY); ctx.lineTo(p.x+8,p.y-6+bobY); ctx.moveTo(p.x-9,p.y+bobY); ctx.lineTo(p.x+9,p.y+bobY); ctx.moveTo(p.x-8,p.y+6+bobY); ctx.lineTo(p.x+8,p.y+6+bobY);
+      ctx.moveTo(p.x,p.y-12+bobY); ctx.lineTo(p.x,p.y+10+bobY); ctx.stroke();
+      ctx.fillStyle='#8a6c38'; ctx.fillRect(p.x-3,p.y-16+bobY,6,4);
+      ctx.strokeStyle='#6e7276'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(p.x,p.y+11+bobY,7,0.15*Math.PI,0.85*Math.PI); ctx.stroke();
+      ctx.fillStyle='#ffe9a8'; ctx.font='bold 9px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('RIFLE GRENADE',p.x,p.y-20+bobY); }
     else if(p.type==='bombs'){ ctx.fillStyle='#3f5230'; roundRect(p.x-11,p.y-11+bobY,22,22,5); ctx.fill(); ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(p.x,p.y-13+bobY,4,0,6.29); ctx.fill(); ctx.fillStyle='#ffe9a8'; ctx.font='bold 11px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('×'+(p.amt||2),p.x,p.y+4+bobY); }
     else if(p.type==='rum'){ ctx.fillStyle='#7a4a21'; roundRect(p.x-7,p.y-13+bobY,14,24,4); ctx.fill(); ctx.fillStyle='#c9a44e'; ctx.fillRect(p.x-4,p.y-17+bobY,8,5); ctx.fillStyle='#fff'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('+',p.x,p.y+4+bobY); }
     else if(p.type==='scattergun'){ ctx.fillStyle='#2e2a22'; roundRect(p.x-21,p.y-12+bobY,42,24,5); ctx.fill(); ctx.strokeStyle='#e0a33a'; ctx.lineWidth=2; roundRect(p.x-21,p.y-12+bobY,42,24,5); ctx.stroke(); ctx.strokeStyle='#c8ccd0'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(p.x-13,p.y+2+bobY); ctx.lineTo(p.x+13,p.y+2+bobY); ctx.stroke(); ctx.fillStyle='#e0a33a'; ctx.fillRect(p.x-13,p.y-4+bobY,10,5); ctx.fillStyle='#ffe9a8'; ctx.font='bold 10px "Courier New",monospace'; ctx.textAlign='center'; ctx.fillText('SCATTERGUN',p.x,p.y-18+bobY); }
@@ -965,7 +1307,8 @@ function draw(){
       ctx.fillStyle='#2c2113'; ctx.fillRect(e.x-8,e.y-8,2,2); ctx.fillRect(e.x+6,e.y-8,2,2); ctx.fillRect(e.x-8,e.y+8,2,2); ctx.fillRect(e.x+6,e.y+8,2,2); }
     }
     else if(e.type==='sniper'){
-      if(e.aimT>0){ ctx.strokeStyle='rgba(255,60,40,'+(0.35+Math.sin(G.time*26)*0.25)+')'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(e.x,e.y); ctx.lineTo(G.px,G.py); ctx.stroke(); ctx.fillStyle='#ff5a3c'; ctx.beginPath(); ctx.arc(e.x+10,e.y-8,3,0,6.29); ctx.fill(); }
+      if(e.aimT>0){ var atx=e.aimTgt?(e.aimTgt.ref?e.aimTgt.ref.x:e.aimTgt.x):G.px, aty=e.aimTgt?(e.aimTgt.ref?e.aimTgt.ref.y:e.aimTgt.y):G.py;
+        ctx.strokeStyle='rgba(255,60,40,'+(0.35+Math.sin(G.time*26)*0.25)+')'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(e.x,e.y); ctx.lineTo(atx,aty); ctx.stroke(); ctx.fillStyle='#ff5a3c'; ctx.beginPath(); ctx.arc(e.x+10,e.y-8,3,0,6.29); ctx.fill(); }
       drawSoldier(e.x,e.y,'#6b6a4a','#3f3e2a',Math.cos(e.faceA||1.57),Math.sin(e.faceA||1.57),0,false,'sniper',(e.aimT>0),(e.flashT>0));
     }
     else if(e.type==='scout'){ drawSoldier(e.x,e.y,'#7a7d52','#4a4d2e',Math.cos(e.faceA||1.57),Math.sin(e.faceA||1.57),Math.sin(G.time*18)*1.6,false,'scout',false,(e.flashT>0)); }
@@ -1078,15 +1421,15 @@ function draw(){
     ctx.fillStyle='#ffe9c8'; ctx.beginPath(); ctx.arc(b.x,b.y,2.2,0,6.29); ctx.fill(); });
   ctx.restore();
 
-  /* grenades in flight (bazooka rounds fly flat with an arc bulge and a smoke trail) */
+  /* grenades in flight (rifle-grenade rounds arc high with a smoke trail) */
   G.grenades.forEach(function(g){
     /* telegraph ring growing to the full 88px blast radius over the 0.6s fuse */
     ctx.strokeStyle='rgba(255,90,50,.85)'; ctx.lineWidth=2.5;
     ctx.beginPath(); ctx.arc(g.x,g.y,Math.max(4,(g.t/g.fuse)*(g.radius||GRENADE_BLAST)),0,6.29); ctx.stroke();
     var sh=1-g.t/g.fuse;
-    var arcLift = g.mortar ? Math.sin((g.t/g.fuse)*3.14)*78 : (g.bazooka ? Math.sin((g.t/g.fuse)*3.14)*34 : 14*(1-sh));
+    var arcLift = g.mortar ? Math.sin((g.t/g.fuse)*3.14)*78 : (g.bazooka ? Math.sin((g.t/g.fuse)*3.14)*52 : 14*(1-sh));
     ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(g.x,g.y+10*sh+4,7,3,0,0,6.29); ctx.fill();
-    ctx.fillStyle= g.mortar? '#4a4d3a' : (g.bazooka? '#8a9a5b' : '#3f5230'); ctx.beginPath(); ctx.arc(g.x,g.y-arcLift,g.mortar?7.5:6,0,6.29); ctx.fill();
+    ctx.fillStyle= g.mortar? '#4a4d3a' : (g.bazooka? '#4a5a34' : '#3f5230'); ctx.beginPath(); ctx.arc(g.x,g.y-arcLift,g.mortar?7.5:6,0,6.29); ctx.fill();
     ctx.fillStyle='#222'; ctx.fillRect(g.x-2,g.y-arcLift-10,4,5);
     if(g.bazooka){ ctx.fillStyle='#ffb028'; ctx.beginPath(); ctx.arc(g.x,g.y-arcLift,2.5,0,6.29); ctx.fill(); }
   });
@@ -1229,6 +1572,22 @@ function draw(){
     ctx.font='bold 22px "Courier New",monospace'; ctx.textAlign='center';
     ctx.fillStyle='rgba(255,233,168,'+(0.6+Math.sin(G.time*4)*0.3)+')';
     ctx.fillText('▲ ADVANCE NORTH ▲', 270, G.camY+viewH-228);
+  }
+  /* the death banner: his full name across the field, held — a man is lost */
+  if(G.deathBanner){
+    ctx.setTransform(1,0,0,1,0,0);
+    var dba=Math.min(1,G.deathBanner.t/0.6);
+    ctx.globalAlpha=dba;
+    ctx.fillStyle='rgba(40,6,4,.78)'; ctx.fillRect(0,canvas.height*0.40,canvas.width,canvas.height*0.17);
+    ctx.fillStyle=G.deathBanner.band; ctx.fillRect(0,canvas.height*0.40,canvas.width,4);
+    ctx.fillRect(0,canvas.height*0.57-4,canvas.width,4);
+    ctx.textAlign='center';
+    ctx.fillStyle='#ffb3a8'; ctx.font='bold '+Math.round(canvas.width*0.052)+'px Impact,"Arial Black",sans-serif';
+    ctx.fillText(G.deathBanner.name.toUpperCase()+' IS DOWN',canvas.width/2,canvas.height*0.475);
+    ctx.fillStyle='#f3e9cf'; ctx.font='italic '+Math.round(canvas.width*0.036)+'px Georgia,serif';
+    ctx.fillText('He won\u2019t be coming home.',canvas.width/2,canvas.height*0.53);
+    ctx.globalAlpha=1;
+    ctx.setTransform(ZS,0,0,ZS,(shx-RCX)*ZS,(shy-RCY)*ZS);
   }
   /* frame outside the playfield takes the current sector's ART BIBLE ground colour */
   var fc = {1:'#74512a',2:'#6f6a5c',3:'#8a6f38',4:'#77604f',5:'#556030',6:'#71634f',7:'#5d7050',8:'#76743c',9:'#6e5a38',10:'#62655c'}[sectorOf(G.py)] || '#74512a';
