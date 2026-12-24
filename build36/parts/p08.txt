@@ -278,6 +278,46 @@ function toggleSound(){
   return soundOn;
 }
 
+/* ---------- haptics: restrained, event-only vibration (Precinct 9 pattern) ----------
+   One helper, every call site goes through it — no direct navigator.vibrate
+   anywhere else. Default ON; the pause/title toggle is saved in localStorage
+   between sessions and respected everywhere. Nothing on movement, menus or
+   idle: only shots, hits taken, explosions, a squadmate lost, and an
+   objective completed. Shot ticks are throttled so held auto-fire (Pistol
+   70ms, Lewis 85ms, tank MG 90ms cycles) never becomes a constant buzz, and
+   explosion rumbles are throttled so a multi-blast moment (the bunker going
+   up) is one rumble, not three. Later, graver events in the same instant
+   (a hit inside a blast, a man lost to one, an objective falling to one)
+   naturally replace the rumble, since vibrate() supersedes the pattern
+   already running. Devices without vibration simply skip it. */
+var HAPTICS_KEY = 'nml-haptics-v1';
+var hapticsOn = true;
+try{ hapticsOn = localStorage.getItem(HAPTICS_KEY) !== 'off'; }catch(e){}
+var HAPTIC_PATTERNS = {
+  shot: 8,                              /* very short tick */
+  hit: [30,40,30],                      /* short double pulse — you are hit */
+  boom: [80,30,110],                    /* longer low rumble — an explosion */
+  squadDown: [120,70,120,70,180],       /* slow, heavy — a man is lost */
+  objective: [25,40,25,40,70]           /* short rising success pattern */
+};
+var lastShotHaptic = 0, lastBoomHaptic = 0;
+function haptic(kind){
+  if(!hapticsOn) return;
+  var pat = HAPTIC_PATTERNS[kind];
+  if(pat === undefined) return;
+  var now = (typeof performance!=='undefined' && performance.now) ? performance.now() : Date.now();
+  if(kind==='shot'){ if(now-lastShotHaptic < 110) return; lastShotHaptic = now; }
+  if(kind==='boom'){ if(now-lastBoomHaptic < 250) return; lastBoomHaptic = now; }
+  try{ if(navigator.vibrate) navigator.vibrate(pat); }catch(e){}
+}
+function toggleHaptics(){
+  hapticsOn = !hapticsOn;
+  try{ localStorage.setItem(HAPTICS_KEY, hapticsOn?'on':'off'); }catch(e){}
+  var b = document.getElementById('hapticsBtn'); if(b) b.textContent = hapticsOn?'HAPTICS: ON':'HAPTICS: OFF';
+  var b2 = document.getElementById('hapticsTitleBtn'); if(b2) b2.textContent = hapticsOn?'HAPTICS: ON':'HAPTICS: OFF';
+  return hapticsOn;
+}
+
 /* ---------- weapons — Piece 5A range framework + Piece 5B Scattergun (bench-decided) ----------
    CROWD REBALANCE (Dec 5, Parts package): John's hands verdict — the Pistol and the Scattergun
    felt DETRIMENTAL under crowd pressure. A scripted crowd harness (12 men closing from ~260px,
@@ -1267,7 +1307,7 @@ function hurtSquad(m,dmg){
   if(!m.alive || m.invuln>0 || !G || G.state!=='playing' || G.mode!=='foot') return;
   m.hp-=dmg; m.invuln=1.2; m.flashT=0.12; sHit();
   if(m.hp<=0){
-    m.alive=false; m.hp=0; m.diedSec=sectorOf(m.y);
+    m.alive=false; m.hp=0; m.diedSec=sectorOf(m.y); haptic('squadDown');
     G.parts.push({type:'fall',spr:'player',x:m.x,y:m.y,t:0,life:1.1,ang:0});
     boomAt(m.x,m.y);
     showToast(m.short+' IS DOWN','He won\u2019t be coming home. The rest of you push on.');
@@ -2084,9 +2124,10 @@ function handleStartBtn(){
 }
 function showPause(){
   overlay.classList.remove('hidden');
-  overlay.innerHTML = '<div class="spacer"></div><div class="stamp">PAUSED</div><h1 class="title" style="font-size:44px">HOLD<br><span class="red">POSITION</span></h1><button class="bigbtn" id="resumeBtn">▶ &nbsp;RESUME</button><button class="menuBtn" id="soundBtn" style="margin-top:12px">'+(soundOn?'SOUND: ON':'SOUND: OFF')+'</button><button class="menuBtn" id="pauseHowBtn" aria-expanded="false" style="margin-top:8px">HOW TO PLAY</button><div id="pauseHow" hidden style="max-width:440px"><p class="ctrlNote howNote" style="text-align:left">📱 <b>Pad</b> (bottom-left) to move · red <b>FIRE</b> — hold it · green <b>GRENADE</b> for pens and structures.<br>⌨️ WASD / arrows · Space or J = fire · K or Shift = grenade · Esc / P = pause.<br>🎮 Stick or D-pad · A / X = fire · B / Y = grenade · Start = pause.<br><b>Each sector:</b> smash the ★ objectives, free the POWs, break the exit siege. Keep Briggs, Hargreaves and Carter alive.</p></div><div class="spacer"></div>';
+  overlay.innerHTML = '<div class="spacer"></div><div class="stamp">PAUSED</div><h1 class="title" style="font-size:44px">HOLD<br><span class="red">POSITION</span></h1><button class="bigbtn" id="resumeBtn">▶ &nbsp;RESUME</button><button class="menuBtn" id="soundBtn" style="margin-top:12px">'+(soundOn?'SOUND: ON':'SOUND: OFF')+'</button><button class="menuBtn" id="hapticsBtn" style="margin-top:8px">'+(hapticsOn?'HAPTICS: ON':'HAPTICS: OFF')+'</button><button class="menuBtn" id="pauseHowBtn" aria-expanded="false" style="margin-top:8px">HOW TO PLAY</button><div id="pauseHow" hidden style="max-width:440px"><p class="ctrlNote howNote" style="text-align:left">📱 <b>Pad</b> (bottom-left) to move · red <b>FIRE</b> — hold it · green <b>GRENADE</b> for pens and structures.<br>⌨️ WASD / arrows · Space or J = fire · K or Shift = grenade · Esc / P = pause.<br>🎮 Stick or D-pad · A / X = fire · B / Y = grenade · Start = pause.<br><b>Each sector:</b> smash the ★ objectives, free the POWs, break the exit siege. Keep Briggs, Hargreaves and Carter alive.</p></div><div class="spacer"></div>';
   document.getElementById('resumeBtn').addEventListener('click',function(){ audio(); hidePause(); if(G.state==='paused') G.state='playing'; });
   document.getElementById('soundBtn').addEventListener('click',function(){ audio(); toggleSound(); });
+  document.getElementById('hapticsBtn').addEventListener('click',function(){ toggleHaptics(); });
   document.getElementById('pauseHowBtn').addEventListener('click',function(){ var ph=document.getElementById('pauseHow'); ph.hidden=!ph.hidden; this.setAttribute('aria-expanded',String(!ph.hidden)); });
   /* tell the guest controller the fight is held (its heartbeat stops while paused) */
   if(window.NET && NET.role==='host') netSend({t:'state',score:G.score,sec:G.sector,hp:p2.active?Math.max(0,Math.round(p2.hp)):100,down:p2.down,bombs:G.bombs,paused:true});
@@ -2164,14 +2205,14 @@ function tryShoot(){
     /* the biplane's twin Vickers: straight ahead (north), fast cycle — the air mission's
        answer to enemy aircraft; ground targets shrug it off (bombs are the mission tool) */
     var P0=G.plane; if(!P0) return;
-    G.fireCool=0.11; sShoot();
+    G.fireCool=0.11; sShoot(); haptic('shot');
     P0.gunSide = !P0.gunSide;
     P0.bullets.push({x:P0.x+(P0.gunSide?7:-7), d:planeDist()+26, vd:660, dead:false});
     P0.parts.push({type:'muzzle',x:P0.x+(P0.gunSide?10:-10),d:planeDist()+36,t:0,life:0.05});
     return;
   }
   if(G.mode==='tank'){
-    G.fireCool=0.09; sShoot();
+    G.fireCool=0.09; sShoot(); haptic('shot');
     G.bullets.push({kind:'mg',x:G.px+G.aim.x*34,y:G.py+G.aim.y*34,vx:G.aim.x*720,vy:G.aim.y*720,t:0,maxDist:190,ox:G.px,oy:G.py});
     G.parts.push({type:'muzzle',x:G.px+G.aim.x*58,y:G.py+G.aim.y*58,t:0,life:0.05});
     return;
@@ -2181,7 +2222,7 @@ function tryShoot(){
   if(G.parts.length<430) G.parts.push({type:'casing',x:G.px-G.aim.y*10,y:G.py+G.aim.x*10-6,vx:-G.aim.y*(46+Math.random()*30)-G.aim.x*14,vy:G.aim.x*(46+Math.random()*30)-70,t:0,life:0.55,rot:Math.random()*6.28});
   if(G.weapon==='scattergun'){
     if(G.wAmmo<=0){ G.weapon='rifle'; G.wAmmo=0; return; }
-    G.fireCool=W.cycle; sScatter(); G.recoil=1.6;
+    G.fireCool=W.cycle; sScatter(); haptic('shot'); G.recoil=1.6;
     G.blastSeq++; var bid=G.blastSeq; G.blastDmg[bid]=0;
     var baseA=Math.atan2(G.aim.y,G.aim.x), stepA=(W.fanDeg*Math.PI/180)/(W.pellets-1);
     for(var pi=0;pi<W.pellets;pi++){
@@ -2202,7 +2243,7 @@ function tryShoot(){
   }
   if(G.weapon==='pistol'){
     if(G.wAmmo<=0){ G.weapon='rifle'; G.wAmmo=0; return; }
-    G.fireCool=W.cycle; sShoot(); /* 110ms — full move speed while firing: movement code never slows for the pistol */
+    G.fireCool=W.cycle; sShoot(); haptic('shot'); /* 110ms — full move speed while firing: movement code never slows for the pistol */
     G.bullets.push({kind:'pistol',ox:G.px,oy:G.py,x:G.px+G.aim.x*20,y:G.py+G.aim.y*20,vx:G.aim.x*640,vy:G.aim.y*640,t:0,maxDist:W.range});
     G.parts.push({type:'muzzle',x:G.px+G.aim.x*30,y:G.py+G.aim.y*30,t:0,life:0.05});
     G.wAmmo--;
@@ -2213,7 +2254,7 @@ function tryShoot(){
   }
   if(G.weapon==='lewis'){
     if(G.wAmmo<=0){ G.weapon='rifle'; G.wAmmo=0; return; }
-    G.fireCool=W.cycle; sShoot(); G.recoil=0.7;
+    G.fireCool=W.cycle; sShoot(); haptic('shot'); G.recoil=0.7;
     /* sustained fire with a working spread: each round wanders up to ±spread rad off the aim,
        so a held burst walks a lane — suppression, not precision. One structure chip per hit. */
     var la=Math.atan2(G.aim.y,G.aim.x)+(Math.random()-0.5)*2*W.spread;
@@ -2227,7 +2268,7 @@ function tryShoot(){
   }
   if(G.weapon==='marksman'){
     if(G.wAmmo<=0){ G.weapon='rifle'; G.wAmmo=0; return; }
-    G.fireCool=W.cycle; sShoot(); beep(150,0.16,'sawtooth',0.05,60); G.recoil=2.2;
+    G.fireCool=W.cycle; sShoot(); haptic('shot'); beep(150,0.16,'sawtooth',0.05,60); G.recoil=2.2;
     /* one heavy scoped round: fastest bullet in the game, full 280px reach, and it PIERCES —
        it passes through every man in its line (hitRefs stops it counting a man twice) and only
        a structure, a nest, the Captain, the train or the range cap stops it. */
@@ -2242,7 +2283,7 @@ function tryShoot(){
   }
   if(G.weapon==='mortar'){
     if(G.wAmmo<=0){ revertWeapon(); return; }
-    G.fireCool=W.cycle; noiseHit(0.16,'lowpass',500,0.6,0.30,120); tone(90,0.18,'triangle',0.16,45); G.recoil=1.8;
+    G.fireCool=W.cycle; haptic('shot'); noiseHit(0.16,'lowpass',500,0.6,0.30,120); tone(90,0.18,'triangle',0.16,45); G.recoil=1.8;
     /* high lob onto the aim point: slow shell, big blast, 30 structure damage — the answer
        to a dug-in objective or a train you cannot walk up to. Opens pens like a grenade. */
     var mtx=G.px+G.aim.x*W.range, mty=G.py+G.aim.y*W.range, mFuse=0.85;
@@ -2256,7 +2297,7 @@ function tryShoot(){
   }
   if(G.weapon==='flarepistol'){
     if(G.wAmmo<=0){ revertWeapon(); return; }
-    G.fireCool=W.cycle; noiseHit(0.10,'bandpass',900,0.8,0.14,400); tone(300,0.22,'sine',0.05,900); G.recoil=0.8;
+    G.fireCool=W.cycle; haptic('shot'); noiseHit(0.10,'bandpass',900,0.8,0.14,400); tone(300,0.22,'sine',0.05,900); G.recoil=0.8;
     /* a Very light over the field: fog lifts for 6 seconds, every enemy on screen is marked
        and dazzled — his next shot is delayed while he blinks at the glare. */
     G.flareRevealT=6;
@@ -2270,7 +2311,7 @@ function tryShoot(){
   }
   if(G.weapon==='atr'){
     if(G.wAmmo<=0){ revertWeapon(); return; }
-    G.fireCool=W.cycle; noiseHit(0.14,'highpass',800,0.6,0.24,300); tone(110,0.16,'triangle',0.18,48); G.recoil=2.6;
+    G.fireCool=W.cycle; haptic('shot'); noiseHit(0.14,'highpass',800,0.6,0.24,300); tone(110,0.16,'triangle',0.18,48); G.recoil=2.6;
     /* one huge armour-piercing round: longest reach in the game, pierces men, and takes
        12 off any structure it strikes — train, bunker, gun pit country. Slow, loud, final. */
     G.bullets.push({kind:'atr',pierce:true,hitRefs:[],ox:G.px,oy:G.py,x:G.px+G.aim.x*26,y:G.py+G.aim.y*26,vx:G.aim.x*1000,vy:G.aim.y*1000,t:0,maxDist:W.range});
@@ -2293,7 +2334,7 @@ function tryShoot(){
       else addFloat(G.px,G.py-46,'TOO CLOSE');
       return;
     }
-    G.fireCool=W.cycle; sBoom();
+    G.fireCool=W.cycle; sBoom(); haptic('shot');
     /* lobbed grenade round: visible arc, ~0.4s travel to the aim point at up to 220px, then a
        full grenade-blast splash. Travels as a grenade entity flagged bazooka (never opens pens). */
     var btx=G.px+G.aim.x*W.range, bty=G.py+G.aim.y*W.range;
@@ -2306,7 +2347,7 @@ function tryShoot(){
     captainTryDodge();
     return;
   }
-  G.fireCool=W.cycle; sShoot(); G.recoil=1;
+  G.fireCool=W.cycle; sShoot(); haptic('shot'); G.recoil=1;
   captainTryDodge();
   G.bullets.push({kind:'rifle',x:G.px+G.aim.x*20,y:G.py+G.aim.y*20,vx:G.aim.x*640,vy:G.aim.y*640,t:0});
   G.parts.push({type:'muzzle',x:G.px+G.aim.x*30,y:G.py+G.aim.y*30,t:0,life:0.05});
@@ -2508,7 +2549,7 @@ function spawnBoom(x,y,maxR,big){
 function explode(x,y,radius,friendly,opts){
   opts = opts||{};
   spawnBoom(x,y,radius,!!opts.big);
-  G.shake = Math.max(G.shake, friendly?4:7); sBoom();
+  G.shake = Math.max(G.shake, friendly?4:7); sBoom(); haptic('boom');
   if(friendly){
     // damage enemies, nests, pens, bunker — grenade numbers: 23 vs nest (45 HP), 20 vs bunker (120 HP), 1 grenade opens a pen.
     // A BAZOOKA round deals exactly 20 to every structure (one grenade's worth) and NEVER opens a pen.
@@ -2566,7 +2607,7 @@ function hurtEnemy(e,dmg){
     if(G.siege && G.siege.active && !G.siege.done && sectorOf(e.y)===G.siege.sec){
       G.siege.kills++;
       if(G.siege.kills>=G.siege.quota){
-        G.siege.done=true; G.siege.active=false;
+        G.siege.done=true; G.siege.active=false; haptic('objective');
         addFloat(G.px,G.py-64,'SIEGE BROKEN!');
         showToast('SIEGE BROKEN!','Quota down — '+G.siege.quota+' men. The siege lifts; finish the sector and push on!');
         sRescue();
@@ -2586,7 +2627,7 @@ function hurtEnemy(e,dmg){
 }
 function destroyObjective(o){
   if(!o.alive) return;
-  o.alive=false;
+  o.alive=false; haptic('objective');
   addScore(750,o.x+o.w/2,o.y-18,o.name+' DESTROYED');
   boomAt(o.x+o.w/2,o.y+o.h/2,true); sBoom();
   var left = objectivesInSector(o.sec).filter(function(x){ return x.alive; }).length;
@@ -2614,7 +2655,7 @@ function damageTankTarget(t,d){
   t.hp-=d;
   G.parts.push({type:'mud',x:t.x+t.w/2,y:t.y+t.h/2,t:0,life:0.3});
   if(t.hp<=0){
-    t.alive=false;
+    t.alive=false; haptic('objective');
     addScore(750,t.x+t.w/2,t.y-18,'GUN PIT CRACKED');
     boomAt(t.x+t.w/2,t.y+t.h/2,true); sBoom();
     var left = tankTargetsAlive();
@@ -2750,7 +2791,7 @@ function givePickup(type,x,y,amt){
 }
 function hurtPlayer(dmg){
   if(G.invuln>0 || G.state!=='playing') return;
-  G.hp-=dmg; G.invuln=1.5; G.hurtT=0.25; sHit();
+  G.hp-=dmg; G.invuln=1.5; G.hurtT=0.25; sHit(); haptic('hit');
   document.getElementById('dmgFlash').style.opacity='1';
   setTimeout(function(){ document.getElementById('dmgFlash').style.opacity='0'; },120);
   if(G.hp<=0){
@@ -2837,7 +2878,7 @@ function showToast(main,sub){
    returns immediately while state==='card'. Tap/click or any key continues. */
 var cardEl = document.getElementById('sectorCard');
 function showSectorCard(clearedSec){
-  sSting();
+  sSting(); haptic('objective');
   cardEl.style.backgroundImage='linear-gradient(180deg,rgba(18,14,8,.58) 0%,rgba(18,14,8,.78) 60%,rgba(15,12,7,.92) 100%),url('+GEMINI_PATHS[GEMINI_KEYS.indexOf(plateKeyForSector(Math.min(10,clearedSec+1)))]+')';
   cardEl.style.backgroundSize='cover,cover'; cardEl.style.backgroundPosition='center,center 30%';
   clearAllInputs(); /* the card interrupts any held FIRE/joystick — those presses are over */
@@ -3195,6 +3236,7 @@ function showTitle(){
     '<button class="menuBtn" id="ordersBtn" aria-expanded="false" aria-controls="ordersPanel">YOUR ORDERS</button>'+
     '<button class="menuBtn" id="coopBtn" aria-expanded="false" aria-controls="coopPanel">CO-OP</button>'+
     '<button class="menuBtn" id="howBtn" aria-expanded="false" aria-controls="howPanel">HOW TO PLAY</button></div>'+
+    '<button class="menuBtn" id="hapticsTitleBtn">'+(hapticsOn?'HAPTICS: ON':'HAPTICS: OFF')+'</button>'+
     '<div class="titlePanel" id="howPanel" hidden>'+
     '<p class="ctrlNote howNote"><b>The Sergeant teaches you in Sector 1 as you play</b> — this is the backup reference.<br>📱 <b>Phone (portrait):</b> directional <b>pad</b> (bottom-left) to move — hold a direction, slide to change it · red <b>FIRE</b> button · green <b>GRENADE</b> button.<br>📺 <b>TV — hold the phone sideways:</b> mirror it to the TV and the phone becomes a controller — big joystick under your <b>left thumb</b>, <b>FIRE</b> + <b>GRENADE</b> under your <b>right</b>, <b>❚❚ PAUSE</b> at the top-left. Player 2&rsquo;s phone goes sideways the same way.<br>🎮 <b>Gamepad:</b> stick or D-pad to move · A / X = fire · B / Y = grenade · Start = pause.<br>⌨️ <b>Keyboard:</b> WASD / arrows to move · Space or J = fire · K or Shift = grenade · Esc / P = pause.</p>'+
     '<p class="ctrlNote howNote"><b>Difficulty:</b> RECRUIT — fewer, slower enemies. SOLDIER — the standard fight. VETERAN — more men, faster fire. Grenades, armour and your POWER never change.</p></div>'+
@@ -3234,6 +3276,7 @@ function showTitle(){
   if(contBtn) contBtn.addEventListener('click',function(){ if(G.state!=='title') return; audio(); continuePlay(); });
   document.getElementById('startBtn').addEventListener('pointerdown',function(){ if(G.state!=='title') return; audio(); startPlay(); });
   document.getElementById('startBtn').addEventListener('click',function(){ if(G.state!=='title') return; audio(); startPlay(); });
+  document.getElementById('hapticsTitleBtn').addEventListener('click',function(){ toggleHaptics(); });
   document.getElementById('hostBtn').addEventListener('click',function(){ audio(); hostCoop(); });
   document.getElementById('joinBtn').addEventListener('click',function(){ audio(); joinCoop(document.getElementById('roomCodeIn').value); });
   var dbtns = overlay.querySelectorAll('.diffbtn');
@@ -3277,6 +3320,7 @@ function newGameKeepScore(){
   G.state='playing';
 }
 function winGame(){
+  haptic('objective');
   clearAllInputs();
   G.state='win';
   if(!G.winBonusApplied){ G.winBonusApplied=true; G.score += G.lives*1000 + squadAliveCount()*1000; } /* +1,000 per unused life and per squadmate brought home */
@@ -4012,67 +4056,4 @@ var PLANE_TARGETS = [        /* the Strongpoint's outworks: what the assault in 
   {x:330, d:2240, name:'FUEL DUMP',   type:'fuel'}
 ];
 function planeLead(){ return Math.round(viewH*0.40); }
-function planeDist(){ var P=G.plane; return P ? P.dist + planeLead() - P.yOff : 0; } /* the ground distance under the plane's nose-line */
-function planeScreenY(){ var P=G.plane; return P ? Math.round(viewH*0.60) + P.yOff : 0; }
-function planeSY(d){ return planeScreenY() - (d - planeDist()); } /* screen y of a strip distance */
-function startPlaneMission(){
-  G.mode='plane';
-  G.plane = {
-    dist:0, x:270, yOff:0, bombs:PLANE_BOMB_LOAD, dropped:0, downs:0,
-    targets:PLANE_TARGETS.map(function(t){ return {x:t.x, d:t.d, name:t.name, type:t.type, alive:true}; }),
-    eplanes:[], bullets:[], ebullets:[], bombsAway:[], flaks:[], parts:[], floats:[],
-    flakT:2.6, spawnT:3.4, hudT:0, gunSide:false
-  };
-  if(p2.active && p2.down){ p2.down=false; p2.hp=50; p2.invuln=1.5; } /* co-op: a downed mate is hauled aboard */
-  bossWrap.style.display='none';
-  showMissionCard('plane');
-  updateHud();
-}
-function planeFloat(x,d,txt){ if(G.plane) G.plane.floats.push({x:x,d:d,txt:txt,t:0}); }
-function planeBoom(x,d,big){
-  if(!G.plane) return;
-  G.plane.parts.push({type:'boom',x:x,d:d,r:6,max:big?72:46,t:0,life:big?0.8:0.5});
-  G.shake = Math.max(G.shake, big?5:3);
-}
-function dropBomb(){
-  var P=G.plane; if(!P || G.bombCool>0) return;
-  if(P.bombs<=0){ G.bombCool=0.3; planeFloat(P.x,planeDist()+40,'BOMBS GONE'); return; }
-  P.bombs--; P.dropped++; G.bombCool=0.6;
-  /* the bomb falls on the ground point 120 ahead of the nose-line — lead the target */
-  P.bombsAway.push({x:P.x, d:planeDist()+120, t:0.5});
-  beep(300,0.15,'sine',0.04,600);
-  updateHud();
-}
-function planeDamage(d){
-  if(!G || G.invuln>0 || G.state!=='playing') return;
-  G.hp-=d; G.invuln=0.9; G.hurtT=0.25; sHit();
-  document.getElementById('dmgFlash').style.opacity='1';
-  setTimeout(function(){ document.getElementById('dmgFlash').style.opacity='0'; },120);
-  if(G.hp<=0) crashPlane();
-}
-function crashPlane(){
-  var P=G.plane; if(!P) return;
-  planeBoom(P.x,planeDist(),true); sBoom();
-  G.lives--;
-  if(G.lives<=0){ gameOver(); return; }
-  /* CRASH RULE (mirrors the tank's): a life is lost, −500, and the player takes off again
-     from the strip's start with a fresh plane and a full bomb load — targets already
-     destroyed STAY destroyed, so the bomb economy can never soft-lock (see the ledger
-     in this build's verification log). */
-  G.score = Math.max(0, G.score-500);
-  P.dist=0; P.x=270; P.yOff=0; P.bombs=PLANE_BOMB_LOAD;
-  P.eplanes.length=0; P.flaks.length=0; P.bullets.length=0; P.ebullets.length=0; P.bombsAway.length=0;
-  G.hp=100; G.invuln=1.5;
-  showToast('−500 — SHOT DOWN','Back at the take-off field with a fresh machine. Lives left: '+G.lives);
-  planeFloat(P.x,planeDist()+60,'−500 — SHOT DOWN');
-  updateHud();
-}
-function planeTargetsLeft(){ return G.plane ? G.plane.targets.filter(function(t){ return t.alive; }).length : 0; }
-function completePlane(){
-  var P=G.plane;
-  G.planeDone=true;
-  G.mode='foot'; G.pr=15;
-  var cp = checkpointFor(10);
-  G.px=cp.x; G.py=cp.y;
-  G.face={x:0,y:-1}; G.aim={x:0,y:-1};
-  G.camY = clamp(G.py - viewH*0.62, 0, Math
+functi
