@@ -1,4 +1,238 @@
-ctx.fillRect(gx+5,gy+6,5,1.6); }
+.min(WORLD_H-viewH, camSouthLimit()));
+  G.invuln = Math.max(G.invuln, 1.5);
+  if(p2.active){ p2.x=clamp(cp.x+44,18,WORLD_W-18); p2.y=clamp(cp.y+10,60,G.floorY-16); }
+  placeSquadAt(cp.x,cp.y);
+  showMissionCard('planeDone');
+  updateHud();
+}
+function updatePlane(dt){
+  var P=G.plane; if(!P) return;
+  var pd = planeDist();
+  /* steering: free movement — the stick moves the plane across the field and works its
+     height on screen; pushing up also opens the throttle, easing off slows the run */
+  var mv = moveInput();
+  P.x = clamp(P.x + mv.x*235*dt, 34, WORLD_W-34);
+  P.yOff = clamp(P.yOff + mv.y*210*dt, -150, 165);
+  P.dist += (118 - mv.y*36)*dt;
+  pd = planeDist();
+  if(firing()) tryShoot();
+  if(bombing()) tryBomb();
+  /* co-op gunner: Player 2 rides aboard and works a machine gun from the rear cockpit */
+  if(p2.active && !p2.down){
+    if(p2.fireCool>0) p2.fireCool-=dt;
+    var inp2 = NET.p2input;
+    if(inp2.fire && p2.fireCool<=0){
+      p2.fireCool=0.13; sShoot();
+      P.bullets.push({x:P.x+(inp2.dx||0)*26, d:pd+26, vd:660, dead:false});
+    }
+  }
+  /* machine-gun bullets: north at 660 — they kill aircraft and nothing on the ground */
+  P.bullets.forEach(function(b){
+    b.d += b.vd*dt;
+    if(b.d > pd+460) b.dead=true;
+    P.eplanes.forEach(function(e){
+      if(!b.dead && !e.dead && Math.abs(b.x-e.x)<21 && Math.abs(b.d-e.d)<26){
+        b.dead=true; e.dead=true; P.downs++; G.kills++;
+        G.score+=150; planeFloat(e.x,e.d,'+150 AIRCRAFT DOWN'); planeBoom(e.x,e.d,false); sBoom();
+      }
+    });
+    /* ground targets shrug MG fire off — the clank teaches the bomb, once in a while */
+    P.targets.forEach(function(t){
+      if(!b.dead && t.alive && Math.abs(b.x-t.x)<30 && Math.abs(b.d-t.d)<22){
+        b.dead=true;
+        if(!t.clankT || G.time-t.clankT>1.6){ t.clankT=G.time; planeFloat(t.x,t.d-30,'CLANK — BOMBS ONLY'); }
+      }
+    });
+  });
+  P.bullets = P.bullets.filter(function(b){ return !b.dead; });
+  /* bombs: 0.5s fall onto the marked ground point, then the blast — targets within 82 fall */
+  P.bombsAway.forEach(function(bm){
+    bm.t-=dt;
+    if(bm.t<=0){
+      bm.dead=true; planeBoom(bm.x,bm.d,true); sBoom();
+      P.targets.forEach(function(t){
+        if(t.alive && Math.hypot(bm.x-t.x, bm.d-t.d)<82){
+          t.alive=false; G.score+=750;
+          planeFloat(t.x,t.d-24,'+750 '+t.name+' DESTROYED');
+          showToast('TARGET DESTROYED!','The '+t.name.toLowerCase()+' burns — '+planeTargetsLeft()+' target'+(planeTargetsLeft()===1?'':'s')+' left.');
+          updateHud();
+        }
+      });
+    }
+  });
+  P.bombsAway = P.bombsAway.filter(function(b){ return !b.dead; });
+  /* enemy aircraft: head-on out of the north, weaving toward the player's line, firing
+     in the genre's cadence — spawn interval and fire rate scale with difficulty's
+     enemy-pressure numbers only, like everything else that shoots at the player */
+  P.spawnT-=dt;
+  if(P.spawnT<=0){
+    P.spawnT = 4.4*diff().spawnInt;
+    P.eplanes.push({x:60+Math.random()*420, d:pd+720, fireT:1.6+Math.random()*1.4, weave:Math.random()*6.28, dead:false});
+  }
+  P.eplanes.forEach(function(e){
+    e.d -= 172*dt; /* southbound over the ground — closing speed is his plus yours */
+    e.x += Math.sin(G.time*2.1+e.weave)*42*dt + clamp(P.x-e.x,-1,1)*24*dt;
+    e.x = clamp(e.x, 26, WORLD_W-26);
+    e.fireT-=dt;
+    if(e.fireT<=0 && e.d>pd+70 && e.d<pd+440){ e.fireT=2.6*diff().eFire; P.ebullets.push({x:e.x, d:e.d-22, vd:-368}); beep(500,0.05,'square',0.015,200); }
+    if(Math.abs(e.x-P.x)<30 && Math.abs(e.d-pd)<30){ e.dead=true; planeBoom(e.x,e.d,false); planeDamage(34); }
+    if(e.d < pd-170) e.dead=true; /* past you and gone — no score, no threat */
+  });
+  P.eplanes = P.eplanes.filter(function(e){ return !e.dead; });
+  P.ebullets.forEach(function(b){
+    b.d += b.vd*dt;
+    if(b.d < pd-140) b.dead=true;
+    if(!b.dead && Math.abs(b.x-P.x)<19 && Math.abs(b.d-pd)<22){ b.dead=true; planeDamage(34); }
+  });
+  P.ebullets = P.ebullets.filter(function(b){ return !b.dead; });
+  /* flak: a marked ring and a 0.95s fuse, then the burst — the train-shell model.
+     Bursts are placed around the plane's own position, clamped inside the field. */
+  P.flakT-=dt;
+  if(P.flakT<=0){
+    P.flakT = 2.3*diff().eFire;
+    P.flaks.push({x:clamp(P.x+(Math.random()-0.5)*210, 30, WORLD_W-30), d:pd+(Math.random()*150-25), t:0.95, burst:false, life:0});
+  }
+  P.flaks.forEach(function(f){
+    if(!f.burst){
+      f.t-=dt;
+      if(f.t<=0){
+        f.burst=true; f.life=0.28;
+        P.parts.push({type:'boom',x:f.x,d:f.d,r:6,max:52,t:0,life:0.4});
+        if(Math.hypot(f.x-P.x, f.d-pd)<58) planeDamage(34);
+        beep(140,0.2,'sawtooth',0.05,60);
+      }
+    } else f.life-=dt;
+  });
+  P.flaks = P.flaks.filter(function(f){ return !f.burst || f.life>0; });
+  /* parts + floats (strip-space) */
+  P.parts.forEach(function(p){ p.t+=dt; if(p.t>(p.life||0.4)) p.dead=true; });
+  P.parts = P.parts.filter(function(p){ return !p.dead; });
+  P.floats.forEach(function(f){ f.t+=dt; if(f.t>1.15) f.dead=true; });
+  P.floats = P.floats.filter(function(f){ return !f.dead; });
+  /* the far edge: targets done + strip reached = mission complete. Targets standing =
+     a go-around: back to the take-off end with a full bomb load, targets as they lie —
+     the second no-soft-lock door, beside the crash reset. */
+  if(P.dist>=PLANE_LEN){
+    if(planeTargetsLeft()===0){ completePlane(); return; }
+    P.dist=0; P.bombs=PLANE_BOMB_LOAD;
+    P.eplanes.length=0; P.flaks.length=0; P.bullets.length=0; P.ebullets.length=0; P.bombsAway.length=0;
+    showToast('TARGETS STILL STAND','You overshot the strip — coming around again, bombs replenished.');
+    planeFloat(P.x,planeDist()+60,'COMING AROUND AGAIN');
+    updateHud();
+  }
+  P.hudT-=dt;
+  if(P.hudT<=0){ P.hudT=0.25; updateHud(); }
+}
+function updateHud(){
+  document.getElementById('scoreVal').textContent = G.score.toLocaleString();
+  document.getElementById('sectorName').textContent = sectorLabel().replace(/^Sector \d — /,'');
+  document.getElementById('bombVal').textContent = G.bombs;
+  var bb=document.getElementById('btnBomb');
+  var bmode = G.mode==='tank' ? 'T' : (G.mode==='plane' ? 'P' : 'F');
+  if(bb._bm!==bmode){ bb._bm=bmode; bb.innerHTML = (G.mode==='tank'?'CANNON':(G.mode==='plane'?'BOMBS':'GRENADE'))+'<small id="bombBtnCount"></small>'; }
+  document.getElementById('bombBtnCount').textContent = G.mode==='tank' ? G.tankShells : (G.mode==='plane' ? (G.plane?G.plane.bombs:0) : G.bombs);
+  if(G.mode==='tank') document.getElementById('sectorName').textContent = 'TANK SECTION';
+  if(G.mode==='plane') document.getElementById('sectorName').textContent = 'AIR MISSION';
+  document.getElementById('bombWarn').style.display = (G.mode==='foot' && G.bombs<=3) ? 'block' : 'none';
+  /* PARTS PACKAGE — the mission line: what this sector still demands, live in the HUD.
+     POWS freed/required for THIS sector · objectives standing · siege count.
+     VEHICLE MISSIONS: in the tank the line is the tank mission's own (gun pits, then the
+     gate); in the plane it is the air mission's (targets, bombs, the strip). */
+  var ol = document.getElementById('objLine');
+  if(ol){
+    var mtxt;
+    if(G.mode==='plane' && G.plane){
+      var pleft = planeTargetsLeft();
+      mtxt = '★ AIR MISSION — TARGETS '+(4-pleft)+'/4'+(pleft ? ' · BOMB: '+G.plane.targets.filter(function(t){return t.alive;}).map(function(t){return t.name;}).join(' + ') : ' ✓')+' · BOMBS '+G.plane.bombs+(pleft ? '' : ' · REACH THE LANDING STRIP');
+    } else if(G.mode==='tank'){
+      var tleft = tankTargetsAlive();
+      mtxt = '★ TANK MISSION — GUN PITS '+(3-tleft)+'/3'+(tleft ? '' : ' ✓')+' · SHELLS '+G.tankShells+(tleft ? '' : ' · CRACK THE GATE BARRICADE');
+    } else {
+      var msec = sectorOf(G.py);
+      var mfree = G.secRescued[msec]||0, mreq = POW_REQ[msec]||0, mtot = pensInSector(msec).length;
+      var mleft = objectivesInSector(msec).filter(function(o){ return o.alive; });
+      mtxt = 'POWS '+mfree+'/'+mreq+(mtot>mreq?' ('+mtot+' in sector)':'');
+      mtxt += mleft.length ? ' · ★ DESTROY: '+mleft.map(function(o){ return o.name; }).join(' + ') : ' · ★ TARGETS ✓';
+      if(G.siege && G.siege.triggered && G.siege.sec===msec) mtxt += G.siege.done ? ' · SIEGE ✓' : ' · SIEGE '+G.siege.kills+'/'+G.siege.quota;
+      if(missionMet(msec)) mtxt += ' · EXIT OPEN';
+      mtxt += ' · '+(weatherOf(msec)==='fog'?'FOG':(weatherOf(msec)==='rain'?'RAIN':'DAWN'));
+    }
+    if(ol._mt!==mtxt){ ol._mt=mtxt; ol.textContent=mtxt; }
+  }
+  var sqEl=document.getElementById('squadHud');
+  if(sqEl && G.squad){
+    var sqHtml=G.squad.map(function(m){
+      return '<span class="sqChip'+(m.alive?(m.hp<=34?' hurt':''):' down')+'">'+m.short+' <span class="sqHp">'+(m.alive?('♥'.repeat(Math.max(0,Math.ceil(m.hp/34)))):'✕ DOWN')+'</span></span>';
+    }).join('');
+    if(sqEl._h!==sqHtml){ sqEl._h=sqHtml; sqEl.innerHTML=sqHtml; }
+  }
+  var hearts=''; for(var i=0;i<Math.max(0,G.lives);i++) hearts+='♥';
+  document.getElementById('livesVal').innerHTML = '<span class="heart">'+hearts+'</span>';
+  var hb=document.getElementById('healthBar');
+  hb.style.width = Math.max(0,G.hp)+'%';
+  hb.className = G.hp<=34 ? 'low' : ''; hb.id='healthBar';
+  var bossState=null;
+  if(boss && !boss.dead) bossState={label:'☠ '+boss.name+' ☠', frac:Math.max(0,boss.hp/boss.max)};
+  else if(captain && captain.active && !captain.dead) bossState={label:'☠ THE STORM CAPTAIN ☠', frac:Math.max(0,captain.hp/captain.max)};
+  else if(train2 && train2.awake && train2Alive() && G.py<3400) bossState={label:'☠ ARMOURED TRAIN — FINISH IT! ☠', frac:train2Frac()};
+  else if(train1 && train1.awake && !train1.gone) bossState={label:'☠ ARMOURED TRAIN — DRIVE IT OFF! ☠', frac:Math.max(0,train1.gunHp/train1.gunMax)};
+  else if(bunker && bunker.active && bunker.alive) bossState={label:'☠ Concrete Bunker — Destroy It! ☠', frac:Math.max(0,bunker.hp/bunker.max)};
+  if(bossState){
+    bossWrap.style.display='block';
+    document.getElementById('bossLabel').textContent = bossState.label;
+    document.getElementById('bossBar').style.width = Math.max(0,bossState.frac*100)+'%';
+  } else bossWrap.style.display='none';
+  /* FIRE button morph + ammo pips (Piece 5A channel 4): the button becomes the held weapon and
+     carries pips that disappear per shot. Pips only — never a numeral anywhere on the HUD. */
+  var fb=document.getElementById('btnFire');
+  var want = G.mode==='tank' ? 'T' : (G.mode==='plane' ? 'PL' : (G.weapon==='scattergun' ? 'S'+G.wAmmo : (G.weapon==='pistol' ? 'P'+G.wAmmo : (G.weapon==='bazooka' ? 'B'+G.wAmmo : (G.weapon==='lewis' ? 'L'+G.wAmmo : (G.weapon==='marksman' ? 'M'+G.wAmmo : (G.weapon==='mortar' ? 'MO'+G.wAmmo : (G.weapon==='flarepistol' ? 'FL'+G.wAmmo : (G.weapon==='atr' ? 'AT'+G.wAmmo : 'R')))))))));
+  if(fb._wm!==want){
+    fb._wm=want;
+    fb.classList.remove('scatter');
+    if(G.mode==='tank'){ fb.textContent='MG'; }
+    else if(G.mode==='plane'){ fb.textContent='MG'; }
+    else if(G.weapon==='scattergun'){
+      var pips=''; for(var pp=0;pp<G.wAmmo;pp++) pips+='•';
+      fb.innerHTML='<span class="wname">SCATTER</span><span class="pips">'+pips+'</span>';
+      fb.classList.add('scatter');
+    } else if(G.weapon==='pistol'){
+      /* 72 rounds: one pip per 6 rounds (12 pips max) so the button stays readable — pips still vanish as ammo burns */
+      var pips2=''; var np=Math.ceil(G.wAmmo/6); for(var pp2=0;pp2<np;pp2++) pips2+='•';
+      fb.innerHTML='<span class="wname">PISTOL</span><span class="pips">'+pips2+'</span>';
+    } else if(G.weapon==='bazooka'){
+      var pips3=''; for(var pp3=0;pp3<G.wAmmo;pp3++) pips3+='•';
+      fb.innerHTML='<span class="wname">BAZOOKA</span><span class="pips">'+pips3+'</span>';
+    } else if(G.weapon==='lewis'){
+      /* 60-round pan: one pip per 5 rounds (12 pips max), same rule as the pistol */
+      var pips4=''; var np4=Math.ceil(G.wAmmo/5); for(var pp4=0;pp4<np4;pp4++) pips4+='•';
+      fb.innerHTML='<span class="wname">LEWIS</span><span class="pips">'+pips4+'</span>';
+    } else if(G.weapon==='marksman'){
+      var pips5=''; for(var pp5=0;pp5<G.wAmmo;pp5++) pips5+='•';
+      fb.innerHTML='<span class="wname">MARKSMAN</span><span class="pips">'+pips5+'</span>';
+    } else if(G.weapon==='mortar' || G.weapon==='flarepistol' || G.weapon==='atr'){
+      var pips6=''; for(var pp6=0;pp6<G.wAmmo;pp6++) pips6+='•';
+      fb.innerHTML='<span class="wname">'+(G.weapon==='mortar'?'MORTAR':(G.weapon==='flarepistol'?'FLARE':'AT RIFLE'))+'</span><span class="pips">'+pips6+'</span>';
+    } else { fb.textContent='FIRE'; }
+  }
+}
+
+/* ---------- drawing ---------- */
+function hash(x,y){ var n = Math.sin(x*127.1+y*311.7)*43758.5453; return n-Math.floor(n); }
+function inWaterBand(x,y){ return y>6212 && y<6558 && !(x>228 && x<312); }
+/* V7 GROUND TEXTURE: a dense two-tone speckle — small dark and light flecks scattered
+   deterministically over every ground band. No dither lattice, no noise masses, no
+   detail-object layer. Skips the canal water (the bridge strip stays speckled). */
+function drawSpeckle(top,bot){
+  for(var gy=Math.floor(top/16)*16; gy<bot; gy+=16){
+    for(var gx=0;gx<VIEW_W;gx+=16){
+      if(inWaterBand(gx+8,gy+8)) continue;
+      var h=hash(gx*1.31,gy*2.17), h2=hash(gy*1.73,gx*0.91), h3=hash(gx*0.53+9,gy*1.13+4);
+      var x=gx+h*11, y=gy+h2*11;
+      if(h<0.34){ ctx.fillStyle='rgba(0,0,0,.20)'; ctx.fillRect(x,y,4,3); }
+      else if(h>0.72){ ctx.fillStyle='rgba(255,255,255,.13)'; ctx.fillRect(x,y,4,3); }
+      if(h2<0.16){ ctx.fillStyle='rgba(0,0,0,.14)'; ctx.fillRect(gx+3+h*8,gy+9+h2*4,3,2); }
+      /* ART LIFT ground dressing: mud clods, shell shards, puddle sheen, grass tufts */
+      if(h3>0.86){ ctx.fillStyle='rgba(30,22,10,.28)'; ctx.beginPath(); ctx.ellipse(gx+8,gy+8,7,3.4,0,0,6.29); ctx.fill(); ctx.fillStyle='rgba(255,255,255,.10)'; ctx.fillRect(gx+5,gy+6,5,1.6); }
       else if(h3>0.78){ ctx.fillStyle='rgba(190,215,225,.16)'; ctx.beginPath(); ctx.ellipse(gx+8,gy+9,8,3,0,0,6.29); ctx.fill(); ctx.fillStyle='rgba(255,255,255,.22)'; ctx.fillRect(gx+4,gy+8,7,1.4); }
       else if(h3<0.07){ ctx.strokeStyle='rgba(28,42,16,.55)'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(gx+7,gy+13); ctx.lineTo(gx+5,gy+7); ctx.moveTo(gx+9,gy+13); ctx.lineTo(gx+10,gy+6); ctx.moveTo(gx+11,gy+13); ctx.lineTo(gx+13,gy+8); ctx.stroke(); }
       else if(h3>0.44&&h3<0.48){ ctx.fillStyle='rgba(20,16,10,.35)'; ctx.fillRect(gx+6,gy+7,5,3); ctx.fillStyle='rgba(255,255,255,.18)'; ctx.fillRect(gx+6,gy+7,5,1); }
@@ -1570,6 +1804,7 @@ function loop(ts){
   if(window.NET && NET.role==='guest') guestTick();
   update(dt);
   draw();
+  guideTick(dt);
 }
 
 /* ---------- boot ---------- */
